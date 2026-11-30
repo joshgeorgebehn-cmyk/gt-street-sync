@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 SYD = ZoneInfo("Australia/Sydney")
 UTC = dt.timezone.utc
 SYNC_TIMEOUT_MIN = 355
-SLOT_HOURS = (7, 14)  # Sydney hours of the two daily updates (minute 47): live on the site by 9am and 4pm
+SLOT_HOURS = (5, 12)  # Sydney hours of the two daily updates (minute 47): live on the site by 9am and 4pm
 SLOT_MINUTE = 47
 
 
@@ -37,7 +37,7 @@ def gate(cron: str, hours: list[int], started: dt.datetime | None = None) -> boo
     return scheduled_moment(cron, started).astimezone(SYD).hour in hours
 
 
-FULL_SWEEP_WEEKDAY, FULL_SWEEP_HOUR = 3, 3  # Thursday (Monday is 0), the 3:17am check: every CNC product page is read
+FULL_SWEEP_WEEKDAY, FULL_SWEEP_HOUR = 2, 21  # Wednesday (Monday is 0), the 9:17pm check: every CNC product page is read
 
 
 def is_full_sweep(cron: str, started: dt.datetime) -> bool:
@@ -204,7 +204,7 @@ if __name__ == "__main__":
             ok = gate(sys.argv[2], [int(h) for h in sys.argv[3:]])
             now_ = dt.datetime.now(UTC)
             if ok and scheduled_moment(sys.argv[2], now_).astimezone(SYD).hour == FULL_SWEEP_HOUR and not is_full_sweep(sys.argv[2], now_):
-                ok = False  # 3am runs only on the weekly full sweep day
+                ok = False  # the 9pm run only on the weekly full sweep day
             print("full=" + ("true" if ok and is_full_sweep(sys.argv[2], dt.datetime.now(UTC)) else "false"))
             if ok and external_run_recent():
                 print("The external timer already started this check; the GitHub backup stands down.", file=sys.stderr)

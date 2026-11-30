@@ -1,20 +1,21 @@
 name: Supplier price and stock sync
 run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.source == 'scheduler' && 'Scheduled check (external timer)' || github.event_name == 'schedule' && format('Scheduled sync ({0})', github.event.schedule) || 'Supplier price and stock sync' }}
 
-# Twice a day (7:47am and 2:47pm Sydney, live on the site by 9am and 4pm); the Thursday 3:17am run is the weekly full sweep (every CNC product page).
+# Twice a day (5:47am and 12:47pm Sydney, live on the site by 9am and 4pm); the Wednesday 9:17pm run is the weekly full sweep (every CNC product page).
 # Each run covers every supplier (CNC Wheels, XForce, BC Racing, Alu-Cab, H&R via Revzone)
 # is read live from its own website, nothing cached, and the results are applied to Shopify. Then an independent
 # recheck of every amended product. Nothing is emailed from here: the 10am Daily digest covers every run, manual ones included.
 on:
   schedule:
-    # Two updates a day, started early so the site is current by 9am and 4pm Sydney, plus the weekly full sweep
-    # (Thursday 3:17am, every CNC product page). One cron per season; digest.py gate keeps the one due at the right Sydney hour.
-    - cron: "47 20 * * *"   # 7:47am AEDT
-    - cron: "47 21 * * *"   # 7:47am AEST
-    - cron: "47 3 * * *"    # 2:47pm AEDT
-    - cron: "47 4 * * *"    # 2:47pm AEST
-    - cron: "17 16 * * 3"   # Thursday 3:17am AEDT, weekly full sweep
-    - cron: "17 17 * * 3"   # Thursday 3:17am AEST, weekly full sweep
+    # Two updates a day. A full update measured 2h50m on 01/12/2026 (2h37m reading supplier sites), so they start at
+    # 5:47am and 12:47pm Sydney to be live by 9am and 4pm. The weekly full sweep (every CNC product page, 3 hours or more)
+    # is Wednesday 9:17pm so it is finished before the morning update. One cron per season; digest.py gate keeps the right one.
+    - cron: "47 18 * * *"   # 5:47am AEDT
+    - cron: "47 19 * * *"   # 5:47am AEST
+    - cron: "47 1 * * *"    # 12:47pm AEDT
+    - cron: "47 2 * * *"    # 12:47pm AEST
+    - cron: "17 10 * * 3"   # Wednesday 9:17pm AEDT, weekly full sweep
+    - cron: "17 11 * * 3"   # Wednesday 9:17pm AEST, weekly full sweep
   workflow_dispatch:
     inputs:
       only:
@@ -55,7 +56,7 @@ jobs:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-        run: python3 digest.py gate "${{ github.event.schedule }}" 3 7 14 | tee -a "$GITHUB_OUTPUT"
+        run: python3 digest.py gate "${{ github.event.schedule }}" 21 5 12 | tee -a "$GITHUB_OUTPUT"
   sync:
     needs: gate
     if: needs.gate.outputs.go == 'true'

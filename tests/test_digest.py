@@ -7,6 +7,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 import digest, notify  # noqa: E402
 digest.SLOT_HOURS, digest.SLOT_MINUTE = (3, 9, 15, 21), 17  # selection logic is tested on the original four slot timetable
+digest.FULL_SWEEP_WEEKDAY, digest.FULL_SWEEP_HOUR = 3, 3  # likewise: sweep logic is tested on the original Thursday 3am timetable
 
 FIX = os.path.join(HERE, "fixtures")
 UTC = dt.timezone.utc
