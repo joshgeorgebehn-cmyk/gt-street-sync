@@ -397,6 +397,18 @@ def sku_norm(x, prefix=""):
     if prefix and x.startswith(prefix.upper()): x = x[len(prefix):]
     return re.sub(r"[^A-Z0-9]", "", x)
 
+def wheel_key(title, size, pcd, off):
+    """Wheel name, size, PCD and offset in one comparable form, for suppliers whose part numbers we do not hold yet.
+    'Lenso CARTEL Wheel Dirty Bronze', '18x9', '6/139.7', '18p' and 'Lenso Cartel Wheel Dirty Bronze', '18x9', '6x139.7', '+18' agree."""
+    t = re.sub(r"\(.*?\)", "", (title or "").lower()).replace("d1r-evo", "d-1r evo")
+    t = re.sub(r"[^a-z0-9]", "", t)
+    s = re.sub(r"[^0-9x.]", "", (size or "").lower())
+    p = "x".join(str(float(x)).rstrip("0").rstrip(".") for x in re.findall(r"\d+(?:\.\d+)?", pcd or "")[:2])
+    m = re.fullmatch(r"(-?)(\d+(?:\.\d+)?)([pn]?)", (off or "").strip().lower().replace("+", ""))
+    if not (t and s and p and m): return None
+    n = float(m.group(2))
+    return ("wheel", t, s, p, -n if (m.group(1) or m.group(3) == "n") else n)
+
 SALE_STATS = {}  # supplier id -> {"catalogue", "on_sale", "sale_pct"}: items the supplier shows with a was price
 
 def shopify_supplier_catalogue(cfg):
@@ -420,6 +432,10 @@ def shopify_supplier_catalogue(cfg):
                 except (TypeError, ValueError): pass
                 rec = (float(v["price"]), bool(v.get("available", True)), clean_sku(v.get("sku")), p["handle"], v["id"])
                 if rec[2]: by_sku[sku_norm(rec[2])] = rec
+                if cfg.get("match_wheel_options") and rec[2]:
+                    parts = [a.strip() for a in (v.get("title") or "").split(" / ")]
+                    wk = wheel_key(p["title"], *parts) if len(parts) == 3 else None
+                    if wk: seen[wk] = seen.get(wk, 0) + 1; by_title[wk] = rec
             if len(p["variants"]) == 1:
                 k = title_key(p["title"], brand)
                 seen[k] = seen.get(k, 0) + 1
@@ -685,6 +701,9 @@ def main():
                 hit = by_sku.get(sku_norm(our_sku, cfg.get("sku_prefix", ""))) if our_sku else None
                 if not hit and cfg.get("match_title") and len(p["variants"]) == 1:
                     hit = by_title.get(title_key(p["title"], cfg.get("brand", "")))
+                if not hit and cfg.get("match_wheel_options"):
+                    wk = wheel_key(p["title"], v["opts"].get("Rim Size"), v["opts"].get("PCD"), v["opts"].get("Offset"))
+                    hit = by_title.get(wk) if wk else None
                 if not hit:
                     rep["unmatched"].append(f"{p['title']} ({v['sku'] or 'no SKU'})"); continue
                 if v["id"] in claimed:  # e.g. an XForce product also tagged supplier:justjap: first supplier in suppliers.json wins
@@ -712,7 +731,8 @@ def main():
                 if src is None:
                     rep["stock_unverified"] += 1
                     report.setdefault("stock_unverified", []).append(f"{p['title']} ({name_} {hit[2] or hit[3]})")
-            decisions.append((p, v, f"{p['title']} ({name_} {hit[2] or hit[3]})", hit[0], src, offset, floor))
+            src_price = hit[0] if cfg.get("use_price", True) else v["price"] + offset  # use_price false: our price is left as it is
+            decisions.append((p, v, f"{p['title']} ({name_} {hit[2] or hit[3]})", src_price, src, offset, floor))
             report.setdefault("supplier_applied", []).append({"variant": v["id"], "store": cfg["store"].rstrip("/"),
                 "handle": hit[3], "sku": hit[2], "vid": hit[4], "offset": offset,
                 "stock": src is not None and OWN_STOCK_TAG not in [t.lower() for t in p.get("tags", [])], "state": src[0] if src else None, "name": p["title"]})
