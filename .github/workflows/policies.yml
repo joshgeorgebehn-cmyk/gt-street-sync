@@ -38,6 +38,9 @@ jobs:
           python-version: "3.12"
       - name: Push policy files to Shopify
         if: github.event_name == 'push' || inputs.action == 'push'
+        # The app token has no write_legal_policies scope yet, so pushes fail; policies are saved in Shopify admin
+        # by hand. Keep going so the check below still reports whether the live text matches these files.
+        continue-on-error: true
         run: python3 policies.py push
       - name: Check live policies
         run: python3 policies.py check

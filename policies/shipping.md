@@ -1,11 +1,11 @@
-<!-- type: SHIPPING_POLICY | version: 2.0 | updated: 23/11/2026 -->
+<!-- type: SHIPPING_POLICY | version: 2.2 | updated: 01/12/2026 -->
 # Shipping policy
 
 ## Where we deliver
 We deliver Australia wide. We do not currently ship overseas.
 
 ## Delivery costs
-Standard delivery Australia wide is A$39.99 for most items and A$80 for exhaust systems, with no remote area surcharge. If we give you a delivery code, enter it at checkout. The full delivery cost is shown before you pay, and every price includes GST.
+Standard delivery Australia wide is A$20 per wheel, A$14.95 for small parts such as wheel nuts and spacers, A$39.99 for suspension and A$80 for exhaust systems, with no remote area surcharge. If we give you a delivery code, enter it at checkout. The full delivery cost is shown before you pay, and every price includes GST.
 
 ## Processing times
 In stock orders are usually dispatched within 1 to 3 business days of payment. Orders placed after hours or on weekends and public holidays are processed the next business day.
@@ -33,4 +33,4 @@ Risk passes to you on delivery to your nominated address. Ownership passes to yo
 ## Contact
 sales@gtstreet.au or 0414 854 221, 8am to 6pm.
 
-Version 2.1. Last updated 30/11/2026.
+Version 2.2. Last updated 01/12/2026.
