@@ -99,5 +99,50 @@
   "min_catalogue": 100,
   "enabled": true,
   "note": "Tough Dog Dealer is a Tough Dog retailer with a public catalogue. Matched on exact SKU only. Replaces the Equipit dealer portal."
+ },
+ {
+  "id": "remus",
+  "name": "Remus (Exhaust Factory)",
+  "store": "https://exhaustfactory.com.au",
+  "catalogue_path": "/collections/remus-car-exhaust/products.json",
+  "brand": "Remus",
+  "query": "vendor:\"Remus\"",
+  "sku_prefix": "REM-",
+  "min_catalogue": 100,
+  "note": "Exhaust Factory's Remus range. Matched on exact part number with our REM- prefix removed.",
+  "match_title": false,
+  "set_sku": false,
+  "price_offset": 1,
+  "min_price": 5,
+  "enabled": true
+ },
+ {
+  "id": "piranha",
+  "name": "Piranha Off Road",
+  "store": "https://www.piranhaoffroad.com.au",
+  "brand": "Piranha",
+  "query": "vendor:\"Piranha\"",
+  "min_catalogue": 300,
+  "note": "Piranha Off Road's own site. Matched on exact SKU.",
+  "match_title": false,
+  "set_sku": false,
+  "price_offset": 1,
+  "min_price": 5,
+  "enabled": true
+ },
+ {
+  "id": "loaded",
+  "name": "LOADED Wheels",
+  "store": "https://shoploadedwheels.com.au",
+  "brand": "LOADED",
+  "query": "vendor:\"LOADED\"",
+  "sku_last_segment": true,
+  "min_catalogue": 30,
+  "note": "LOADED's own shop. Our SKUs end in LOADED's part number (LOADED-CARSON-SATIN-BLACK-2C760SB), so the last segment is matched.",
+  "match_title": false,
+  "set_sku": false,
+  "price_offset": 1,
+  "min_price": 5,
+  "enabled": true
  }
 ]

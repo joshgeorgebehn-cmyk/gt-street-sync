@@ -681,7 +681,8 @@ def main():
         matched = []
         for p in prods:
             for v in p["variants"]:
-                hit = by_sku.get(sku_norm(v["sku"], cfg.get("sku_prefix", ""))) if v["sku"] else None
+                our_sku = v["sku"].rsplit("-", 1)[-1] if v["sku"] and cfg.get("sku_last_segment") else v["sku"]  # LOADED: part number is the last segment
+                hit = by_sku.get(sku_norm(our_sku, cfg.get("sku_prefix", ""))) if our_sku else None
                 if not hit and cfg.get("match_title") and len(p["variants"]) == 1:
                     hit = by_title.get(title_key(p["title"], cfg.get("brand", "")))
                 if not hit:
