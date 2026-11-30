@@ -128,6 +128,12 @@ def main():
         lines += l2; errors += e2
     except Exception as ex:
         errors.append({"cnc_intro": str(ex)[:300]})
+    try:
+        import shipping_weights  # wheels 15 kg each; checkout delivery tiers depend on it
+        l3, e3 = shipping_weights.run()
+        lines += l3; errors += e3
+    except Exception as ex:
+        errors.append({"shipping_weights": str(ex)[:300]})
     if errors:
         lines += ["", "## Errors"] + [f"- {json.dumps(e)[:300]}" for e in errors[:30]]
     out = "\n".join(lines) + "\n"
