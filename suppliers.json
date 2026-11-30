@@ -154,11 +154,10 @@
   "match_title": false,
   "match_wheel_options": true,
   "set_sku": true,
-  "use_price": false,
   "price_offset": 1,
   "min_price": 5,
   "min_catalogue": 100,
   "enabled": true,
-  "note": "Lenso's own shop. Matched on wheel name, size, PCD and offset, then Lenso's part number is written as our SKU. use_price is false: Lenso's site is $215 to $330 a wheel below our prices, so prices wait for Josh's decision."
+  "note": "Lenso's own shop. Matched on wheel name, size, PCD and offset, then Lenso's part number is written as our SKU. Prices mirror Lenso's shop less $1 (Josh, 01/12/2026)."
  }
 ]
