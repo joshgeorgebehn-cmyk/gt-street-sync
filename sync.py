@@ -397,10 +397,13 @@ def sku_norm(x, prefix=""):
     if prefix and x.startswith(prefix.upper()): x = x[len(prefix):]
     return re.sub(r"[^A-Z0-9]", "", x)
 
+SALE_STATS = {}  # supplier id -> {"catalogue", "on_sale", "sale_pct"}: items the supplier shows with a was price
+
 def shopify_supplier_catalogue(cfg):
     """{SKU: rec} and {title key: rec} where rec = (price, available, sku, handle, variant id). Ambiguous titles are dropped."""
     store, brand = cfg["store"].rstrip("/"), cfg.get("brand", "")
     by_sku, by_title, seen, page = {}, {}, {}, 1
+    total, cuts = 0, []
     while page < 200:
         st, txt = http(f"{store}{cfg.get('catalogue_path', '/products.json')}?limit=250&page={page}")
         if st != 200:
@@ -410,6 +413,11 @@ def shopify_supplier_catalogue(cfg):
         if not ps: break
         for p in ps:
             for v in p["variants"]:
+                total += 1
+                try:
+                    was, now_ = float(v.get("compare_at_price") or 0), float(v["price"])
+                    if was > now_ > 0: cuts.append(round((1 - now_ / was) * 100))
+                except (TypeError, ValueError): pass
                 rec = (float(v["price"]), bool(v.get("available", True)), clean_sku(v.get("sku")), p["handle"], v["id"])
                 if rec[2]: by_sku[sku_norm(rec[2])] = rec
             if len(p["variants"]) == 1:
@@ -418,6 +426,7 @@ def shopify_supplier_catalogue(cfg):
                 by_title[k] = (float(p["variants"][0]["price"]), bool(p["variants"][0].get("available", True)),
                                clean_sku(p["variants"][0].get("sku")), p["handle"], p["variants"][0]["id"])
         page += 1; time.sleep(float(cfg.get("delay", 1.0)))
+    SALE_STATS[cfg["id"]] = {"catalogue": total, "on_sale": len(cuts), "sale_pct": sorted(cuts)[len(cuts) // 2] if cuts else 0}
     return by_sku, {k: v for k, v in by_title.items() if seen[k] == 1}
 
 LOW_QTY = int(os.environ.get("LOW_QTY", "5"))  # at or below this the supplier's item is shown as Low stock (Alu-Cab uses 5)
@@ -661,7 +670,7 @@ def main():
     for cfg in load_suppliers():
         name_ = cfg["name"]
         by_sku, by_title = shopify_supplier_catalogue(cfg)
-        rep = {"products": 0, "variants_matched": 0, "unmatched": [], "error": None}
+        rep = {"products": 0, "variants_matched": 0, "unmatched": [], "error": None, **SALE_STATS.get(cfg["id"], {})}
         report["suppliers"][name_] = rep
         if by_sku is None or len(by_sku) < int(cfg.get("min_catalogue", 50)):
             rep["error"] = f"{name_} catalogue could not be read; {name_} products left unchanged."

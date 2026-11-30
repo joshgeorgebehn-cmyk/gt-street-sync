@@ -302,7 +302,7 @@ def tile(value: Any, label: str, col: str = INK) -> str:
 def shell(inner: str, ok: bool, headline: str, date_txt: str, runs_url: str) -> str:
     col = GREEN if ok else RED
     return (f'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>'
-            f'<body style="margin:0;padding:0;background:{BG}">'
+            f'<body style="margin:0;padding:0;background:{BG}"><div style="display:none;max-height:0;overflow:hidden;opacity:0">{esc(headline)}. Prices and stock mirror our suppliers.</div>'
             f'<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:{BG}"><tr><td align="center" style="padding:24px 12px">'
             f'<table role="presentation" width="640" cellspacing="0" cellpadding="0" style="width:100%;max-width:640px;background:#fff;border-radius:10px;overflow:hidden;font-family:{FONT};color:{INK}">'
             f'<tr><td style="background:{INK};padding:22px 28px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>'
@@ -313,9 +313,9 @@ def shell(inner: str, ok: bool, headline: str, date_txt: str, runs_url: str) -> 
             f'<tr><td style="padding:24px 28px 4px"><div style="font-size:22px;font-weight:700">{"&#10003; " if ok else "&#9888; "}{esc(headline)}</div></td></tr>'
             + inner +
             f'<tr><td style="padding:28px;font-size:12px;color:{GREY};line-height:1.6;border-top:1px solid {LINE}">'
-            f"Prices are whatever each supplier's website shows, less $1. Stock mirrors the supplier: In stock 20, Low stock their exact quantity, "
-            f'Back order 0 and still orderable, Out of stock 0. Every price change is in the attached price_changes.csv. '
-            + (f'<a href="{esc(runs_url)}" style="color:{RED}">All runs, full reports and downloads</a>' if runs_url else "")
+            f"Prices follow each supplier's website, less $1. Stock mirrors the supplier. Updated twice a day, live by 9am and 4pm. "
+            f'Every price change is in the attached CSV. '
+            + (f'<a href="{esc(runs_url)}" style="color:{RED}">Full reports</a>' if runs_url else "")
             + '</td></tr></table></td></tr></table></body></html>')
 
 
@@ -365,7 +365,7 @@ def build(manifest: dict) -> tuple[str, str, dict, bytes]:
             lead += f' <span style="color:{GREY}">{esc(", ".join(stale))} carried over unchanged; the next update covers {"it" if len(stale) == 1 else "them"}.</span>'
     inner = []
     for n in active_notices(manifest.get("digest_date", "")):
-        inner.append(f'<tr><td style="padding:0 28px 14px"><div style="background:{LIGHT};border-left:4px solid {RED};padding:12px 14px;border-radius:6px;font-size:14px;line-height:1.5">'
+        inner.append(f'<tr><td style="padding:0 28px 14px"><div style="background:{LIGHT};border-left:4px solid {INK};padding:12px 14px;border-radius:6px;font-size:14px;line-height:1.5">'
                      f'<b>{esc(n.get("title", "Notice"))}</b><br>{esc(n.get("text", ""))}</div></td></tr>')
     inner.append(f'<tr><td style="padding:6px 28px 14px;font-size:15px;line-height:1.5;color:#333">{lead}</td></tr>')
 
@@ -374,6 +374,22 @@ def build(manifest: dict) -> tuple[str, str, dict, bytes]:
     inner.append(f'<tr><td style="padding:0 22px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>'
                  + tile(len(m["prices"]), "Price changes") + tile(len(m["stock"]), "Stock changes")
                  + tile(sold, "Sold out", RED if sold else INK) + tile(len(m["new"]), "New sizes") + '</tr></table></td></tr>')
+
+    # Supplier promotions: a supplier showing a was price on a meaningful share of its range is running a sale.
+    latest_s = (m["good"][-1]["report"].get("suppliers") or {}) if m["good"] else {}
+    prow = []
+    for name, sv in latest_s.items():
+        if not isinstance(sv, dict) or not sv.get("catalogue"):
+            continue
+        share = sv.get("on_sale", 0) / sv["catalogue"]
+        if sv.get("on_sale", 0) >= 10 and share >= 0.03:
+            scope = "Storewide sale" if share >= 0.6 else "Sale"
+            prow.append(pair_row(esc(name), pill(f'{scope}: about {sv.get("sale_pct", 0)}% off', GREEN)
+                                 + f'<br><span style="color:{GREY};font-size:12px">{sv["on_sale"]:,} of {sv["catalogue"]:,} items marked down. Our prices follow automatically.</span>'))
+    if m["good"]:
+        if not prow:
+            prow = [text_row("No supplier is running a sale today.", GREY)]
+        inner.append(section("Supplier promotions", "Read from each supplier's own website at the latest update.", prow))
 
     # New wheel ranges CNC has added that GT Street does not list (latest check only; reported, never created automatically).
     latest = m["good"][-1]["report"] if m["good"] else {}

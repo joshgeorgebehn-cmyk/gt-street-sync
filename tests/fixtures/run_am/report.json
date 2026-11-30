@@ -14,7 +14,10 @@
    "products": 310,
    "variants_matched": 903,
    "unmatched": [],
-   "error": null
+   "error": null,
+   "catalogue": 948,
+   "on_sale": 700,
+   "sale_pct": 20
   },
   "BC Racing": {
    "products": 1686,
