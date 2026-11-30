@@ -21,8 +21,8 @@ from zoneinfo import ZoneInfo
 SYD = ZoneInfo("Australia/Sydney")
 UTC = dt.timezone.utc
 SYNC_TIMEOUT_MIN = 355
-SLOT_HOURS = (3, 9, 15, 21)  # Sydney hours of the four daily checks (minute 17), every 6 hours
-SLOT_MINUTE = 17
+SLOT_HOURS = (7, 14)  # Sydney hours of the two daily updates (minute 47): live on the site by 9am and 4pm
+SLOT_MINUTE = 47
 
 
 def scheduled_moment(cron: str, started: dt.datetime) -> dt.datetime:
@@ -202,6 +202,9 @@ if __name__ == "__main__":
             print("go=true"); print("full=false")
         else:
             ok = gate(sys.argv[2], [int(h) for h in sys.argv[3:]])
+            now_ = dt.datetime.now(UTC)
+            if ok and scheduled_moment(sys.argv[2], now_).astimezone(SYD).hour == FULL_SWEEP_HOUR and not is_full_sweep(sys.argv[2], now_):
+                ok = False  # 3am runs only on the weekly full sweep day
             print("full=" + ("true" if ok and is_full_sweep(sys.argv[2], dt.datetime.now(UTC)) else "false"))
             if ok and external_run_recent():
                 print("The external timer already started this check; the GitHub backup stands down.", file=sys.stderr)

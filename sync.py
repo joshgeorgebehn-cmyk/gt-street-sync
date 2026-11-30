@@ -533,17 +533,21 @@ def main():
     # nothing is taken from Google or any other copy of CNC's data.
     pages = {}
     fast = False
+    skip_read = False
     if not CNC_FULL and urls:
         fp, why = cnc_fast_pages(urls)
         if fp is not None:
             pages, fast = fp, True
             report["cnc_read_mode"] = f"shop listing ({why})"
         else:
-            report["cnc_read_mode"] = f"full page read (listing not used: {why})"; print(report["cnc_read_mode"], flush=True)
+            # Back to basics: a normal update never spends three hours reading every page. CNC wheels are left as
+            # they are and the next update (or the weekly full sweep) picks them up.
+            report["cnc_read_mode"] = f"skipped this run (shop listing not usable: {why})"; print(report["cnc_read_mode"], flush=True)
+            pages = {u: {"ok": False, "why": "CNC shop listing not usable this run"} for u in urls}; skip_read = True
     else:
         report["cnc_read_mode"] = "full page read"
     with cf.ThreadPoolExecutor(CNC_WORKERS) as ex:
-      if not fast:
+      if not fast and not skip_read:
         # Spot check first: 40 pages spread across the list. If most fail, CNC is down or hiding prices, so stop in a
         # minute rather than spending three hours finding that out (20 Nov: all 4,177 pages came back without a price).
         probe = urls[::max(1, len(urls) // 40)][:40]

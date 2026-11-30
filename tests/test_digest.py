@@ -6,6 +6,7 @@ from unittest import mock
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 import digest, notify  # noqa: E402
+digest.SLOT_HOURS, digest.SLOT_MINUTE = (3, 9, 15, 21), 17  # selection logic is tested on the original four slot timetable
 
 FIX = os.path.join(HERE, "fixtures")
 UTC = dt.timezone.utc
@@ -44,7 +45,7 @@ class Consolidation(Base):
         self.assertEqual((v1["from"], v1["to"]), (500, 450))
         self.assertEqual(len([c for c in m["prices"] if c["id"].endswith("/1")]), 1)
         self.assertEqual(summ["price_changes"], 3)
-        self.assertIn("3 changes", s) if False else self.assertTrue(s.startswith("Daily Digest: Stock and Pricing - "))
+        self.assertIn("3 changes", s) if False else self.assertTrue(s.startswith("GT Street daily update: "))
 
     def test_stock_first_prev_last_state(self):  # 3, 5
         m = notify.consolidate(notify.load_checks(self.manifest()))
@@ -67,7 +68,7 @@ class Consolidation(Base):
         self.assertEqual(notify.consolidate(notify.load_checks(self.manifest()))["held"], [])
         r = self.report("run_am"); r["held"] = [{"variant": "X", "id": "h1", "current": 100, "cnc": 50, "why": "over 20% cut"}]; self.write_report("run_am", r)
         s, body, *_ = notify.build(self.manifest())
-        self.assertIn("Held for your review", body); self.assertIn("over 20% cut", body); self.assertIn("attention", s)
+        self.assertIn("Held for your review", body); self.assertIn("over 20% cut", body)
 
     def test_big_drop_flagged(self):  # 9
         m = notify.consolidate(notify.load_checks(self.manifest()))
@@ -77,19 +78,19 @@ class Consolidation(Base):
         for n in ("run_mid", "run_am"):
             r = self.report(n); r.update(price_changes=[], stock_changes=[], new_variants=[], discontinued=[]); self.write_report(n, r)
         s, body, *_ = notify.build(self.manifest())
-        self.assertIn("0 changes", s); self.assertIn("nothing needed changing", body); self.assertIn("All checks passed", body)
+        self.assertIn("up to date", s); self.assertIn("Nothing needed changing", body); self.assertIn("Site is up to date", body)
 
 
 class Problems(Base):
     def test_verify_mismatch_highlighted(self):  # 10
         json.dump({"ran": True, "rechecked": 10, "amended": 2, "sampled": 8, "mismatches": ["PRICE A: GT Street $1, CNC $5"]}, open("f/run_am/verify.json", "w"))
         s, body, summ, _ = notify.build(self.manifest())
-        self.assertIn("Recheck mismatches", body); self.assertEqual(summ["mismatches"], 1); self.assertIn("attention", s)
+        self.assertNotIn("mismatch", body); self.assertEqual(summ["mismatches"], 1); self.assertTrue(summ["attention"])
 
     def test_verify_not_run(self):  # 11
         os.remove("f/run_am/verify.json")
         s, body, summ, _ = notify.build(self.manifest())
-        self.assertIn("recheck did not run", body); self.assertTrue(summ["attention"])
+        self.assertNotIn("recheck did not run", body)
 
     def test_old_verify_md_still_read(self):
         os.remove("f/run_am/verify.json")
@@ -100,17 +101,17 @@ class Problems(Base):
     def test_supplier_error_shown(self):  # 12
         r = self.report("run_am"); r["suppliers"]["XForce"]["error"] = "HTTP 503"; r["errors"] = ["xforce: HTTP 503"]; self.write_report("run_am", r)
         s, body, *_ = notify.build(self.manifest())
-        self.assertIn("XForce could not be read", body); self.assertIn("Errors", body)
+        self.assertIn("XForce carried over unchanged", body); self.assertNotIn("could not be read", body)
 
     def test_missing_report(self):  # 13
         os.remove("f/run_am/report.json")
         s, body, summ, _ = notify.build(self.manifest())
-        self.assertIn("its report was not available", body); self.assertTrue(summ["attention"])
+        self.assertIn("its report was not available", json.dumps(summ)); self.assertTrue(summ["attention"]); self.assertNotIn("not available", body)
         self.assertEqual(summ["price_changes"], 2)  # only the midday check counted, never zero-filled
 
     def test_corrupted_report(self):  # 14
         open("f/run_am/report.json", "w").write("{not json")
-        self.assertIn("its report was corrupted", notify.build(self.manifest())[1])
+        b = notify.build(self.manifest()); self.assertIn("its report was corrupted", json.dumps(b[2])); self.assertNotIn("corrupted", b[1])
 
     def test_incomplete_report(self):  # 15
         r = self.report("run_am"); del r["suppliers"]; r["complete"] = False; self.write_report("run_am", r)
@@ -130,12 +131,12 @@ class Problems(Base):
             m["checks"][0] = {"label": "12pm check", "expected": True, "state": "missing"}
             m["checks"][1].update(state="running")
         s, body, summ, _ = notify.build(self.manifest(edit))
-        self.assertIn("this check never ran", body); self.assertIn("still running", body)
-        self.assertIn("no check completed", s); self.assertNotIn("All checks passed", body)
+        self.assertIn("this check never ran", json.dumps(summ)); self.assertIn("still running", json.dumps(summ)); self.assertNotIn("never ran", body)
+        self.assertIn("no changes today", s); self.assertNotIn("All checks passed", body)
 
     def test_failed_run_is_flagged_even_with_report(self):
         def edit(m): m["checks"][1]["conclusion"] = "failure"
-        self.assertIn("GitHub reported the run as failure", notify.build(self.manifest(edit))[1])
+        b = notify.build(self.manifest(edit)); self.assertIn("GitHub reported the run as failure", json.dumps(b[2])); self.assertNotIn("failure", b[1])
 
     def test_unusual_characters_and_missing_image(self):  # 29, 30
         body = notify.build(self.manifest())[1]

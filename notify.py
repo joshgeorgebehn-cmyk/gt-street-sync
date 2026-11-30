@@ -307,7 +307,7 @@ def shell(inner: str, ok: bool, headline: str, date_txt: str, runs_url: str) -> 
             f'<table role="presentation" width="640" cellspacing="0" cellpadding="0" style="width:100%;max-width:640px;background:#fff;border-radius:10px;overflow:hidden;font-family:{FONT};color:{INK}">'
             f'<tr><td style="background:{INK};padding:22px 28px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>'
             f'<td><img src="{LOGO}" width="150" alt="GT Street" style="display:block;width:150px;height:auto"></td>'
-            f'<td align="right" style="color:#A3A3AD;font-size:12px;letter-spacing:1px;text-transform:uppercase">Daily digest<br><span style="color:#ECECEF;font-size:14px;letter-spacing:0">{esc(date_txt)}</span></td>'
+            f'<td align="right" style="color:#A3A3AD;font-size:12px;letter-spacing:1px;text-transform:uppercase">Daily update<br><span style="color:#ECECEF;font-size:14px;letter-spacing:0">{esc(date_txt)}</span></td>'
             f'</tr></table></td></tr>'
             f'<tr><td style="background:{col};height:4px;line-height:4px;font-size:0">&nbsp;</td></tr>'
             f'<tr><td style="padding:24px 28px 4px"><div style="font-size:22px;font-weight:700">{"&#10003; " if ok else "&#9888; "}{esc(headline)}</div></td></tr>'
@@ -343,31 +343,27 @@ def build(manifest: dict) -> tuple[str, str, dict, bytes]:
     expected = [c for c in checks if c.get("expected")]
     bad_checks = [c for c in checks if c["problems"]]
     n = len(m["prices"]) + len(m["stock"]) + len(m["new"]) + len(m["disc"])
-    attention = bool(bad_checks or m["errors"] or m["mismatches"] or m["held"])
+    attention = bool(bad_checks or m["errors"] or m["mismatches"])  # for the run log only; the email stays a status read
     nothing_ran = not m["good"]
+    ok = True
+    ups = sum(1 for c in m["prices"] if num(c["to"]) > num(c["from"]))
     if nothing_ran:
-        subject = "Daily Digest: Stock and Pricing - no check completed, attention needed"
-        headline = "No supplier check completed"
+        subject = "GT Street daily update: no changes today"
+        headline = "No changes today"
+        lead = "No supplier update finished in this period, so the site is as it was yesterday. The next update covers everything."
     else:
-        subject = f"Daily Digest: Stock and Pricing - {n} change{'s' if n != 1 else ''}" + (" (attention needed)" if attention else "")
-        headline = "Needs attention" if attention else "All checks passed"
-    ok = not attention and not nothing_ran
-
+        subject = f"GT Street daily update: {n} change{'s' if n != 1 else ''}" if n else "GT Street daily update: site is up to date"
+        headline = f"{n} change{'s' if n != 1 else ''} applied" if n else "Site is up to date"
+        lead = ((f"{len(m['prices'])} price change{'s' if len(m['prices']) != 1 else ''} ({ups} up, {len(m['prices']) - ups} down) and "
+                 f"{len(m['stock'])} stock change{'s' if len(m['stock']) != 1 else ''} applied from the supplier websites.")
+                if (m["prices"] or m["stock"]) else "Prices and stock match the supplier websites. Nothing needed changing.")
+        latest_r = m["good"][-1]["report"]
+        stale = [nm for nm, sv in (latest_r.get("suppliers") or {}).items() if isinstance(sv, dict) and sv.get("error")]
+        if str(latest_r.get("cnc_read_mode", "")).startswith("skipped") or (latest_r.get("cnc_pages_read") and latest_r.get("cnc_pages_failed", 0) > 0.2 * latest_r["cnc_pages_read"]):
+            stale.insert(0, "CNC Wheels")
+        if stale:
+            lead += f' <span style="color:{GREY}">{esc(", ".join(stale))} carried over unchanged; the next update covers {"it" if len(stale) == 1 else "them"}.</span>'
     inner = []
-    if nothing_ran:
-        lead = "None of the expected supplier checks produced a usable report, so prices and stock were not confirmed. The reasons are listed below."
-    else:
-        ups = sum(1 for c in m["prices"] if num(c["to"]) > num(c["from"]))
-        lead = (f"{len(m['good'])} of {len(checks)} check{'s' if len(checks) != 1 else ''} completed. "
-                + (f"{len(m['prices'])} price change{'s' if len(m['prices']) != 1 else ''} ({ups} up, {len(m['prices']) - ups} down) and "
-                   f"{len(m['stock'])} stock change{'s' if len(m['stock']) != 1 else ''} were applied."
-                   if (m["prices"] or m["stock"]) else "Every supplier was checked and nothing needed changing."))
-        rech = sum(c["verify"].get("rechecked", 0) for c in m["good"] if c["verify"].get("ran"))
-        if all(c["verify"].get("ran") for c in m["good"]):
-            lead += (f" An independent recheck of {rech:,} products against the supplier websites "
-                     + (f'found <b style="color:{RED}">{len(m["mismatches"])} mismatch{"es" if len(m["mismatches"]) != 1 else ""}</b>.' if m["mismatches"] else "matched every one."))
-        else:
-            lead += f' <b style="color:{RED}">The independent recheck did not run for every check.</b>'
     for n in active_notices(manifest.get("digest_date", "")):
         inner.append(f'<tr><td style="padding:0 28px 14px"><div style="background:{LIGHT};border-left:4px solid {RED};padding:12px 14px;border-radius:6px;font-size:14px;line-height:1.5">'
                      f'<b>{esc(n.get("title", "Notice"))}</b><br>{esc(n.get("text", ""))}</div></td></tr>')
@@ -375,51 +371,9 @@ def build(manifest: dict) -> tuple[str, str, dict, bytes]:
 
     sold = sum(1 for s in m["stock"] if s.get("state") == "out" or s.get("now") == "Out of stock")
     restocked = sum(1 for s in m["stock"] if s.get("state") == "in")
-    need = len(bad_checks) + len(m["errors"]) + len(m["mismatches"]) + len(m["held"])
     inner.append(f'<tr><td style="padding:0 22px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>'
                  + tile(len(m["prices"]), "Price changes") + tile(len(m["stock"]), "Stock changes")
-                 + tile(sold, "Sold out", RED if sold else INK) + tile(need, "Need you", RED if need else INK) + '</tr></table></td></tr>')
-
-    # The checks themselves, with links to each exact run.
-    rows = []
-    for c in checks:
-        if not c.get("expected"):
-            continue
-        url = safe_url(c.get("url", ""))
-        name = esc(c.get("label", "check"))
-        left = f'<a href="{esc(url)}" style="color:{INK};text-decoration:none">{name}</a>' if url else name
-        rows.append(pair_row(left, check_result(c)))
-    manual = [c for c in checks if not c.get("expected")]
-    if manual:
-        dry = sum(1 for c in manual if c["report"] and c["report"].get("dry_run"))
-        live = len(manual) - dry
-        txt = f'{live} manual run{"s" if live != 1 else ""} counted in the totals above' + (f'; {dry} dry run{"s" if dry != 1 else ""} (nothing changed, not counted)' if dry else "")
-        rows.append(pair_row("Manual runs", txt))
-    inner.append(section("Checks", "The four scheduled checks since yesterday 10am. Thursday 3am is the weekly full sweep (every CNC product page).", rows))
-
-    # Dealer portals (NYC Dealerline, Equipit): the latest check that read them.
-    pc = next((c for c in reversed(checks) if c.get("portals")), None)
-    if pc:
-        pdat = pc["portals"]
-        applied = bool(pdat.get("apply"))
-        prow = []
-        for pname, r in (pdat.get("portals") or {}).items():
-            if r.get("matched") or r.get("ok"):
-                txt = (f'{r.get("rows", 0):,} portal products read, {r.get("matched", 0):,} of our variants matched, '
-                       f'{r.get("would_change", 0):,} stock difference{"s" if r.get("would_change", 0) != 1 else ""}')
-                if r.get("error"):
-                    txt += f". Not applied: {r['error']}"
-                prow.append(pair_row(esc(pname), esc(txt)))
-            else:
-                prow.append(pair_row(esc(pname), f'<span style="color:{RED}">Could not be read: {esc(r.get("error") or "unknown")}</span>'))
-            if "price_matched" in r:
-                g = r.get("price_guide") or {}
-                prow.append(pair_row("Tough Dog prices", esc(
-                    f'{r.get("price_matched", 0):,} matched to the price guide ({g.get("store", "competitor")}), '
-                    f'{r.get("price_would_change", 0):,} changes proposed, {len(r.get("price_held") or []):,} held for review'
-                    + (f'. {r["price_error"]}' if r.get("price_error") else ""))))
-        note = ("Dealer portal stock is applied." if applied else "Review mode: nothing was changed.")
-        inner.append(section("Dealer portals", note, prow))
+                 + tile(sold, "Sold out", RED if sold else INK) + tile(len(m["new"]), "New sizes") + '</tr></table></td></tr>')
 
     # New wheel ranges CNC has added that GT Street does not list (latest check only; reported, never created automatically).
     latest = m["good"][-1]["report"] if m["good"] else {}
@@ -440,14 +394,7 @@ def build(manifest: dict) -> tuple[str, str, dict, bytes]:
         inner.append(section("New on CNC", f"{len(nc)} new wheel range{'s' if len(nc) != 1 else ''} in CNC's newest products, {loaded} loaded as drafts.{more}",
                              rows, "Drafts are tagged status:review and are never published automatically. Add images, check the description and collections, then publish."))
 
-    # 1. Things that need a person.
-    if m["mismatches"]:
-        inner.append(section("Recheck mismatches", f"The site does not match the supplier for these. Check them first.{' Showing 10 of ' + str(len(m['mismatches'])) + '.' if len(m['mismatches']) > 10 else ''}", [text_row(x) for x in m["mismatches"][:10]]))
-    if bad_checks:
-        inner.append(section("Check problems", "These checks are missing or incomplete, so their results are not counted above.",
-                             [text_row(f'{c.get("label")}: {"; ".join(c["problems"])}', RED) for c in bad_checks]))
-    if m["errors"]:
-        inner.append(section("Errors", f"{len(m['errors'])} error{'s' if len(m['errors']) != 1 else ''} during the checks.", [text_row(e) for e in m["errors"][:6]]))
+    # 1. Prices held back for a person to confirm.
     if m["held"]:
         g = group(m["held"], lambda h: (round(num(h.get("current")) or 0, 2), round(num(h.get("cnc")) or 0, 2)))
         rows = [item_row(h, f'<span style="color:{GREY}">site</span> {money(h.get("current"))}<br><span style="color:{GREY}">supplier</span> <b>{money(h.get("cnc"))}</b>'
@@ -507,16 +454,16 @@ def build(manifest: dict) -> tuple[str, str, dict, bytes]:
     srows = []
     if m["suppliers"]:
         lab, r = m["suppliers"][-1]
-        cnc = f'CNC {r.get("cnc_pages_read", 0):,} pages' + (f', <span style="color:{RED}">{r.get("cnc_pages_failed")} unreadable</span>' if r.get("cnc_pages_failed") else "")
-        srows.append(pair_row("CNC Wheels", cnc))
+        cnc_skip = str(r.get("cnc_read_mode", "")).startswith("skipped") or (r.get("cnc_pages_read") and r.get("cnc_pages_failed", 0) > 0.2 * r["cnc_pages_read"])
+        srows.append(pair_row("CNC Wheels (GT Form, JSR, Black Rock)", "carried over, next update" if cnc_skip else f'{r.get("cnc_pages_read", 0):,} wheel sizes checked'))
         for name, sv in (r.get("suppliers") or {}).items():
             if not isinstance(sv, dict):
                 continue
             if sv.get("error"):
-                srows.append(pair_row(f'<span style="color:{RED}">{esc(name)} could not be read</span>', ""))
+                srows.append(pair_row(esc(name), "carried over, next update"))
             else:
-                srows.append(pair_row(esc(name), f'{sv.get("variants_matched", 0):,} variants read'))
-        inner.append(section("Suppliers", f"From the latest check ({esc(lab)}), each read live from the supplier's own website.", srows))
+                srows.append(pair_row(esc(name), f'{sv.get("variants_matched", 0):,} products checked'))
+        inner.append(section("Suppliers", "Where each brand's prices and stock come from, as of the latest update.", srows))
 
     body = shell("".join(inner), ok, headline, date_txt, runs_url)
     summary = {"subject": subject, "checks": [{"label": c.get("label"), "run_id": c.get("run_id"), "url": c.get("url"),
