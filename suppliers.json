@@ -159,5 +159,25 @@
   "min_catalogue": 100,
   "enabled": true,
   "note": "Lenso's own shop. Matched on wheel name, size, PCD and offset, then Lenso's part number is written as our SKU. Prices mirror Lenso's shop less $1 (Josh, 01/12/2026)."
+ },
+ {
+  "id": "akrapovic",
+  "name": "Akrapovic (Scuderia Autoart)",
+  "type": "sitemap",
+  "store": "https://www.scuderia-autoart.com",
+  "sitemap": "/sitemap_products.xml",
+  "url_filter": "akra",
+  "brand": "Akrapovic",
+  "query": "vendor:\"Akrapovic\"",
+  "sku_prefix": "AKR-",
+  "match_title": false,
+  "set_sku": false,
+  "use_stock": false,
+  "price_offset": 1,
+  "min_price": 50,
+  "min_catalogue": 5,
+  "enabled": true,
+  "note": "Scuderia Autoart has no catalogue feed. Our part numbers are found in its product sitemap and the price is read from each product page. Price only; Akrapovic is made to order so stock is not mirrored.",
+  "max_change": 0.3
  }
 ]

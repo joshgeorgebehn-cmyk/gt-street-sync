@@ -409,6 +409,29 @@ def wheel_key(title, size, pcd, off):
     n = float(m.group(2))
     return ("wheel", t, s, p, -n if (m.group(1) or m.group(3) == "n") else n)
 
+def sitemap_supplier_catalogue(cfg, wanted):
+    """For a supplier with no catalogue feed (Scuderia Autoart, Magento): find our part numbers in its product sitemap,
+    whose URLs end in the part number, and read the price from each matching product page. Only pages for part numbers
+    we sell are opened. Returns the same shape as shopify_supplier_catalogue. Price only: stock is not taken."""
+    st, xml = http(cfg["store"].rstrip("/") + cfg["sitemap"], timeout=120)
+    if st != 200 or not xml: return None, None
+    urls = [u for u in re.findall(r"<loc>([^<]+)", xml) if cfg.get("url_filter", "") in u.lower()]
+    tails = [(re.sub(r"[^A-Z0-9]", "", u.rsplit("/", 1)[-1].upper()), u) for u in urls]
+    picks = {}
+    for w in wanted:
+        hits = [u for tail, u in tails if len(w) >= 5 and tail.endswith(w)]
+        if len(hits) == 1: picks[w] = hits[0]  # an ambiguous or missing part number is left alone
+    def read(item):
+        w, u = item
+        st_, page = http(u)
+        m = re.search(r'"price"\s*:\s*"?([0-9]+(?:\.[0-9]+)?)', page or "") if st_ == 200 else None
+        return w, u, float(m.group(1)) if m else None
+    by_sku = {}
+    with cf.ThreadPoolExecutor(3) as ex:
+        for w, u, price in ex.map(read, sorted(picks.items())):
+            if price and price > 0: by_sku[w] = (price, True, None, u.rsplit("/", 1)[-1], None)
+    return by_sku, {}
+
 SALE_STATS = {}  # supplier id -> {"catalogue", "on_sale", "sale_pct"}: items the supplier shows with a was price
 
 def shopify_supplier_catalogue(cfg):
@@ -693,7 +716,11 @@ def main():
         _ts = time.time()
         if _prev: _prev[0]["seconds"] = round(_ts - _prev[1])
         name_ = cfg["name"]
-        by_sku, by_title = shopify_supplier_catalogue(cfg)
+        if cfg.get("type") == "sitemap":
+            pre = shopify_products(cfg["query"]) if source == "admin" else []
+            by_sku, by_title = sitemap_supplier_catalogue(cfg, {sku_norm(v["sku"], cfg.get("sku_prefix", "")) for p in pre for v in p["variants"] if v["sku"]})
+        else:
+            by_sku, by_title = shopify_supplier_catalogue(cfg)
         rep = {"products": 0, "variants_matched": 0, "unmatched": [], "error": None, **SALE_STATS.get(cfg["id"], {})}
         report["suppliers"][name_] = rep
         _prev = (rep, _ts)
@@ -715,6 +742,9 @@ def main():
                     hit = by_title.get(wk) if wk else None
                 if not hit:
                     rep["unmatched"].append(f"{p['title']} ({v['sku'] or 'no SKU'})"); continue
+                if cfg.get("max_change") and v["price"] and abs(hit[0] - offset - v["price"]) / v["price"] > float(cfg["max_change"]):
+                    # A part number match with a very different price is more likely a different product than a real change.
+                    rep.setdefault("held", []).append(f"{p['title']} ({v['sku']}): ours ${v['price']:,.0f}, theirs ${hit[0]:,.0f}"); continue
                 if v["id"] in claimed:  # e.g. an XForce product also tagged supplier:justjap: first supplier in suppliers.json wins
                     rep.setdefault("already_claimed", []).append(f"{p['title']} (kept with {claimed[v['id']]})")
                     continue
