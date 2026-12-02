@@ -109,9 +109,9 @@ def lenso_pass():
     """Lenso wheel openings in GT Street's own words (lenso_copy.py). Written when CNC_DESCRIPTIONS_APPLY=1."""
     import lenso_copy
     todo, errors, names = 0, [], []
-    for p in products('vendor:"Lenso"'):
+    for p in products('vendor:"Lenso" OR vendor:"LOADED"'):
         cur = p["descriptionHtml"] or ""
-        new = lenso_copy.rewrite(p["title"], cur)
+        new = lenso_copy.rewrite_any(p["title"], cur)
         if new == cur:
             continue
         todo += 1

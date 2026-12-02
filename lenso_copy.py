@@ -77,3 +77,34 @@ def rewrite(title, body):
     text = raw.format(finish=finish)
     base = SOLD_RE.sub("", INTRO_RE.sub("", body or ""), count=1)
     return f'<p class="gt-intro">{text}</p>{SOLD}' + base
+
+
+# LOADED Wheels (Australian owned and designed). Facts from LOADED's own product pages.
+LOADED = {
+    "canning": "The Canning is a flow formed LOADED wheel for four wheel drivers who tow and carry heavy loads, finished here in {finish}. "
+               "It is rated to 1,675 kg, suits GVM upgrades, and is named after the Canning Stock Route, one of Australia's toughest remote 4WD tracks.",
+    "stockton": "The Stockton is a flow formed LOADED wheel for four wheel drivers who tow and carry heavy loads, finished here in {finish}. "
+                "It is rated to 1,675 kg, suits GVM upgrades, and is named after Stockton Beach near Newcastle.",
+    "gibb": "The Gibb is a flow formed LOADED wheel designed for 70 Series Land Cruisers and GQ/GU Patrols, finished here in {finish}. "
+            "It is rated to 1,675 kg, with staggered offsets for 79 Series track adjustment, self cleaning vents in the lip to clear water "
+            "and mud, and full length caps with removable hub access.",
+    "gunbarrel": "The Gunbarrel is a flow formed LOADED wheel, finished here in {finish}. Flow forming lifts tensile strength for higher "
+                 "load capacity and shock resistance, and LOADED backs the wheel with a lifetime structural warranty.",
+    "ellis": "The Ellis is a flow formed LOADED wheel for towing, heavy loads and GVM upgrades, finished here in {finish}. It is rated "
+             "to 1,675 kg and is Australian owned and designed.",
+    "carson": "The Carson is a flow formed LOADED wheel built for towing, load carrying and GVM upgrades, finished here in {finish}. "
+              "It is rated to 1,675 kg and is Australian owned and designed.",
+}
+
+
+def rewrite_loaded(title, body):
+    m = re.match(r"LOADED\s+(\w+)\s*(.*)", title.strip(), re.I)
+    if not m or m.group(1).lower() not in LOADED:
+        return body
+    text = LOADED[m.group(1).lower()].format(finish=m.group(2).strip() or "this finish")
+    base = SOLD_RE.sub("", INTRO_RE.sub("", body or ""), count=1)
+    return f'<p class="gt-intro">{text}</p>{SOLD}' + base
+
+
+def rewrite_any(title, body):
+    return rewrite_loaded(title, body) if title.lower().startswith("loaded") else rewrite(title, body)
