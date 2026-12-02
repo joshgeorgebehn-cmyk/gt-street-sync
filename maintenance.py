@@ -105,6 +105,25 @@ def intro_pass():
     return lines, errors
 
 
+def lenso_pass():
+    """Lenso wheel openings in GT Street's own words (lenso_copy.py). Written when CNC_DESCRIPTIONS_APPLY=1."""
+    import lenso_copy
+    todo, errors, names = 0, [], []
+    for p in products('vendor:"Lenso"'):
+        cur = p["descriptionHtml"] or ""
+        new = lenso_copy.rewrite(p["title"], cur)
+        if new == cur:
+            continue
+        todo += 1
+        names.append(p["title"])
+        if INTRO_APPLY and not DRY_RUN:
+            errs = gql(M, {"p": {"id": p["id"], "descriptionHtml": new}})["productUpdate"]["userErrors"]
+            if errs:
+                errors.append({"product": p["title"], "errors": errs})
+    return ["", "## Lenso descriptions", "",
+            f"- Descriptions {'written' if INTRO_APPLY and not DRY_RUN else 'that would be written'}: {todo}"], errors
+
+
 def main():
     lines = ["# Description upkeep", "", f"- Mode: {'DRY RUN (nothing changed)' if DRY_RUN else 'LIVE'}"]
     changed, errors = {"BC Racing": 0, "Wheels": 0}, []
@@ -128,6 +147,11 @@ def main():
         lines += l2; errors += e2
     except Exception as ex:
         errors.append({"cnc_intro": str(ex)[:300]})
+    try:
+        l4, e4 = lenso_pass()
+        lines += l4; errors += e4
+    except Exception as ex:
+        errors.append({"lenso_copy": str(ex)[:300]})
     try:
         import shipping_weights  # wheels 15 kg each; checkout delivery tiers depend on it
         l3, e3 = shipping_weights.run()
