@@ -106,5 +106,36 @@ def rewrite_loaded(title, body):
     return f'<p class="gt-intro">{text}</p>{SOLD}' + base
 
 
+# Premium range: one brand level paragraph, no per model claims (these are ordered in; specifications are confirmed with the
+# manufacturer's published data before an order is placed). Brand facts kept to what is widely published.
+PREMIUM = {
+    "bbs": "{name} is part of the BBS range, the German wheel maker with a long motorsport record. BBS wheels are supplied to order, "
+           "so we confirm size, PCD, offset and finish with you before the order is placed.",
+    "oz racing": "{name} is part of the OZ Racing range, the Italian wheel maker with a long record in motorsport. OZ wheels are "
+                 "supplied to order, so we confirm size, PCD, offset and finish with you before the order is placed.",
+    "rays": "{name} is part of the RAYS range, the Japanese wheel maker behind the Volk Racing and Gram Lights lines. RAYS wheels are "
+            "supplied to order, so we confirm size, PCD, offset and finish with you before the order is placed.",
+    "work": "{name} is part of the WORK range, the Japanese wheel maker known for its Emotion and Meister lines. WORK wheels are "
+            "supplied to order, so we confirm size, PCD, offset and finish with you before the order is placed.",
+    "enkei": "{name} is part of the Enkei range, the Japanese wheel maker with a long record in motorsport. Enkei wheels are supplied "
+             "to order, so we confirm size, PCD, offset and finish with you before the order is placed.",
+    "concaver": "{name} is part of the Concaver range. Concaver wheels are supplied to order, so we confirm size, PCD, offset and "
+                "finish with you before the order is placed.",
+}
+
+
+def rewrite_premium(title, body):
+    low = title.lower()
+    key = next((k for k in PREMIUM if low.startswith(k)), None)
+    if not key:
+        return None
+    text = PREMIUM[key].format(name=title.strip())
+    base = SOLD_RE.sub("", INTRO_RE.sub("", body or ""), count=1)
+    return f'<p class="gt-intro">{text}</p>{SOLD}' + base
+
+
 def rewrite_any(title, body):
-    return rewrite_loaded(title, body) if title.lower().startswith("loaded") else rewrite(title, body)
+    if title.lower().startswith("loaded"):
+        return rewrite_loaded(title, body)
+    p = rewrite_premium(title, body)
+    return p if p is not None else rewrite(title, body)
