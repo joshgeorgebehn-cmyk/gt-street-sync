@@ -31,7 +31,7 @@ Credentials (GitHub Actions secrets, never in code):
   SHOPIFY_ADMIN_TOKEN    Admin API access token (shpat_...), or instead:
   SHOPIFY_CLIENT_ID + SHOPIFY_CLIENT_SECRET  for apps that use the client credentials grant.
 """
-import uuid, os, re, json, time, gzip, html, sys, datetime, concurrent.futures as cf
+import uuid, os, re, json, time, gzip, zlib, html, sys, datetime, concurrent.futures as cf
 import urllib.request, urllib.parse, urllib.error, urllib.parse
 from norm import norm
 
@@ -445,6 +445,10 @@ def shopify_supplier_catalogue(cfg):
     SALE_STATS[cfg["id"]] = {"catalogue": total, "on_sale": len(cuts), "sale_pct": sorted(cuts)[len(cuts) // 2] if cuts else 0}
     return by_sku, {k: v for k, v in by_title.items() if seen[k] == 1}
 
+_T0 = time.time()
+STOCK_FULL = os.environ.get("STOCK_FULL", "0") == "1" or CNC_FULL  # read every supplier product page for stock this run
+_syd = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=10)
+STOCK_BUCKET = (_syd.toordinal() * 2 + (1 if _syd.hour >= 11 else 0)) % 3  # which third of the unchanged pages is re-read this update
 LOW_QTY = int(os.environ.get("LOW_QTY", "5"))  # at or below this the supplier's item is shown as Low stock (Alu-Cab uses 5)
 
 def supplier_page_stock(store, handle):
@@ -680,14 +684,19 @@ def main():
         report.setdefault("cnc_applied", []).append({"variant": v["id"], "url": url, "name": name, "state": cnc_state[0],
                                                 "own": OWN_STOCK_TAG in [t.lower() for t in p.get("tags", [])]})
 
+    report["cnc_seconds"] = round(time.time() - _T0)
     # Other suppliers with a public Shopify catalogue (suppliers.json).
     report["suppliers"] = {}
     claimed: dict[str, str] = {}  # variant id -> supplier that owns it; a variant matched by two suppliers is written once
+    _prev = None
     for cfg in load_suppliers():
+        _ts = time.time()
+        if _prev: _prev[0]["seconds"] = round(_ts - _prev[1])
         name_ = cfg["name"]
         by_sku, by_title = shopify_supplier_catalogue(cfg)
         rep = {"products": 0, "variants_matched": 0, "unmatched": [], "error": None, **SALE_STATS.get(cfg["id"], {})}
         report["suppliers"][name_] = rep
+        _prev = (rep, _ts)
         if by_sku is None or len(by_sku) < int(cfg.get("min_catalogue", 50)):
             rep["error"] = f"{name_} catalogue could not be read; {name_} products left unchanged."
             report["errors"].append(rep["error"]); continue
@@ -712,10 +721,19 @@ def main():
                 claimed[v["id"]] = name_
                 rep["variants_matched"] += 1
                 matched.append((p, v, hit))
-        # Stock: read every matched product's page on the supplier's site for the exact quantity and back order setting.
+        # Stock: the supplier's product page gives the exact quantity and back order setting, but reading every page
+        # took over two hours a run. So a page is read when it matters now (availability differs from ours, or we show
+        # it low or on back order), and the rest are re-read in rotation, a third each update. The weekly full sweep
+        # (or STOCK_FULL=1) reads them all. Unread products keep their current stock.
         pages = {}
         if cfg.get("use_stock", True):
-            handles = sorted({h[3] for _, _, h in matched})
+            need = set()
+            for _, v, h in matched:
+                ours = our_state(v)
+                if STOCK_FULL or (ours == "out") == bool(h[1]) or ours in ("low", "backorder") or zlib.crc32(h[3].encode()) % 3 == STOCK_BUCKET:
+                    need.add(h[3])
+            handles = sorted(need)
+            rep["pages_read"], rep["pages_carried"] = len(handles), len({h[3] for _, _, h in matched}) - len(handles)
             with cf.ThreadPoolExecutor(int(cfg.get("page_workers", 4))) as ex:
                 for hd, res in zip(handles, ex.map(lambda x: supplier_page_stock(cfg["store"].rstrip("/"), x), handles)):
                     pages[hd] = res
@@ -728,7 +746,7 @@ def main():
             if cfg.get("use_stock", True):
                 q = pages.get(hit[3], {}).get(hit[4])
                 src = stock_state(hit[1], q[0], q[1]) if q else None
-                if src is None:
+                if src is None and hit[3] in pages:
                     rep["stock_unverified"] += 1
                     report.setdefault("stock_unverified", []).append(f"{p['title']} ({name_} {hit[2] or hit[3]})")
             src_price = hit[0] if cfg.get("use_price", True) else v["price"] + offset  # use_price false: our price is left as it is
@@ -737,6 +755,7 @@ def main():
                 "handle": hit[3], "sku": hit[2], "vid": hit[4], "offset": offset,
                 "stock": src is not None and OWN_STOCK_TAG not in [t.lower() for t in p.get("tags", [])], "state": src[0] if src else None, "name": p["title"]})
 
+    if _prev: _prev[0]["seconds"] = round(time.time() - _prev[1])
     updates = {}  # product id -> list of variant inputs
     stock_targets = {}  # inventory item id -> available quantity to hold at the store location
     for p, v, name, src_price, src, offset, floor in decisions:
@@ -1062,6 +1081,13 @@ def finish(report, started, stock_targets, updates, new_specs=(), unflag=(), tag
         shop = gql(SHOP_Q)["shop"]["id"]
         gql(META_M, {"m": [{"ownerId": shop, "namespace": "gt_sync", "key": "last_run", "type": "date_time",
                             "value": started.replace(microsecond=0).isoformat()}]})
+    try:  # one public line per run so timing and match counts can be read without opening the log
+        parts = [f"CNC {report.get('cnc_seconds', 0) // 60}m"] + [
+            f"{n}: {sv.get('variants_matched', 0)} matched, {sv.get('pages_read', 0)} pages, {sv.get('seconds', 0) // 60}m" + (" ERROR" if sv.get("error") else "")
+            for n, sv in report.get("suppliers", {}).items() if isinstance(sv, dict)]
+        print(f"::notice title=Sync timing ({round(time.time() - _T0) // 60}m, stock bucket {STOCK_BUCKET}{', full' if STOCK_FULL else ''})::" + " | ".join(parts), flush=True)
+    except Exception as ex:
+        print("timing notice skipped:", ex)
     report["finished"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
     report["complete"] = True  # written only here, at the very end: a report without it did not finish
     report["run_id"] = os.environ.get("GITHUB_RUN_ID", "")
