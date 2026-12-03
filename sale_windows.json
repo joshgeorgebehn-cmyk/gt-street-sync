@@ -1,0 +1,4 @@
+{
+  "note": "Supplier sale end dates (the supplier's last promotional day, Sydney). We stop our copy of the sale a day earlier, because suppliers can refuse sale pricing on stock bought after the promotion ends. Add one line per sale: {\"supplier\": \"xforce\", \"ends\": \"2026-12-07\"}. Optional: buffer_days (default 1), keep_days (default 14).",
+  "windows": []
+}

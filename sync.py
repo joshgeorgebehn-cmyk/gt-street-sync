@@ -434,11 +434,37 @@ def sitemap_supplier_catalogue(cfg, wanted):
 
 SALE_STATS = {}  # supplier id -> {"catalogue", "on_sale", "sale_pct"}: items the supplier shows with a was price
 
+SALE_WINDOWS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sale_windows.json")
+
+
+def sale_hold(sid, today=None):
+    """True once our copy of a supplier sale must stop. A supplier can refuse sale pricing on stock bought after its promotion
+    ends, so we finish a day earlier than the supplier (buffer_days, default 1): from the supplier's end date, 00:00 Sydney,
+    prices follow the supplier's was (compare at) price instead of the sale price. Dates live in sale_windows.json."""
+    try:
+        wins = json.load(open(SALE_WINDOWS_FILE)).get("windows", [])
+    except (OSError, ValueError):
+        return False
+    today = today or _syd.date()
+    for w in wins:
+        if w.get("supplier") != sid:
+            continue
+        try:
+            end = datetime.date.fromisoformat(w["ends"])
+        except (KeyError, ValueError):
+            continue
+        # last day we may sell the sale price = end minus buffer; hold from the day after that, until the promotion is long over
+        if end - datetime.timedelta(days=int(w.get("buffer_days", 1))) < today <= end + datetime.timedelta(days=int(w.get("keep_days", 14))):
+            return True
+    return False
+
+
 def shopify_supplier_catalogue(cfg):
     """{SKU: rec} and {title key: rec} where rec = (price, available, sku, handle, variant id). Ambiguous titles are dropped."""
     store, brand = cfg["store"].rstrip("/"), cfg.get("brand", "")
     by_sku, by_title, seen, page = {}, {}, {}, 1
-    total, cuts = 0, []
+    total, cuts, held = 0, [], 0
+    hold = sale_hold(cfg["id"])
     while page < 200:
         st, txt = http(f"{store}{cfg.get('catalogue_path', '/products.json')}?limit=250&page={page}")
         if st != 200:
@@ -449,11 +475,15 @@ def shopify_supplier_catalogue(cfg):
         for p in ps:
             for v in p["variants"]:
                 total += 1
+                was = 0.0
                 try:
                     was, now_ = float(v.get("compare_at_price") or 0), float(v["price"])
                     if was > now_ > 0: cuts.append(round((1 - now_ / was) * 100))
                 except (TypeError, ValueError): pass
-                rec = (float(v["price"]), bool(v.get("available", True)), clean_sku(v.get("sku")), p["handle"], v["id"])
+                px = float(v["price"])
+                if hold and was > px > 0:
+                    px, held = was, held + 1  # sale window closing: follow the was price, not the sale price
+                rec = (px, bool(v.get("available", True)), clean_sku(v.get("sku")), p["handle"], v["id"])
                 if rec[2]: by_sku[sku_norm(rec[2])] = rec
                 if cfg.get("match_wheel_options") and rec[2]:
                     parts = [a.strip() for a in (v.get("title") or "").split(" / ")]
@@ -462,10 +492,10 @@ def shopify_supplier_catalogue(cfg):
             if len(p["variants"]) == 1:
                 k = title_key(p["title"], brand)
                 seen[k] = seen.get(k, 0) + 1
-                by_title[k] = (float(p["variants"][0]["price"]), bool(p["variants"][0].get("available", True)),
+                by_title[k] = ((lambda a, b: b if hold and b > a > 0 else a)(float(p["variants"][0]["price"]), float(p["variants"][0].get("compare_at_price") or 0)), bool(p["variants"][0].get("available", True)),
                                clean_sku(p["variants"][0].get("sku")), p["handle"], p["variants"][0]["id"])
         page += 1; time.sleep(float(cfg.get("delay", 1.0)))
-    SALE_STATS[cfg["id"]] = {"catalogue": total, "on_sale": len(cuts), "sale_pct": sorted(cuts)[len(cuts) // 2] if cuts else 0}
+    SALE_STATS[cfg["id"]] = {"catalogue": total, "on_sale": len(cuts), "sale_pct": sorted(cuts)[len(cuts) // 2] if cuts else 0, "sale_held": held}
     return by_sku, {k: v for k, v in by_title.items() if seen[k] == 1}
 
 _T0 = time.time()
