@@ -1,4 +1,4 @@
 {
-  "note": "Supplier sale end dates (the supplier's last promotional day, Sydney). We stop our copy of the sale a day earlier, because suppliers can refuse sale pricing on stock bought after the promotion ends. Add one line per sale: {\"supplier\": \"xforce\", \"ends\": \"2026-12-07\"}. Optional: buffer_days (default 1), keep_days (default 14).",
+  "note": "Supplier sale dates (the supplier's own first and last promotional day, Sydney). Use supplier ids from suppliers.json, \"cnc\" for Black Rock, GT Form and JSR, or \"all\". ends: our copy stops a day earlier (buffer_days). starts with percent: our sale opens a day earlier (lead_days) at that percent off, optional \"only\": [title words]. Example: {\"supplier\": \"lenso\", \"starts\": \"2026-12-05\", \"ends\": \"2026-12-08\", \"percent\": 15, \"only\": [\"Marvel\"]}",
   "windows": []
 }

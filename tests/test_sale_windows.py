@@ -28,3 +28,27 @@ class SaleHold(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EarlyStart(SaleHold):
+    def early(self, windows, day, price=1000, title="Lenso Marvel Wheel"):
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            json.dump({"windows": windows}, f)
+        old, sync.SALE_WINDOWS_FILE = sync.SALE_WINDOWS_FILE, f.name
+        try:
+            return sync.sale_early("lenso", price, title, dt.date.fromisoformat(day))
+        finally:
+            sync.SALE_WINDOWS_FILE = old; os.unlink(f.name)
+
+    def test_opens_a_day_before_the_supplier(self):
+        w = [{"supplier": "lenso", "starts": "2026-12-05", "percent": 20}]  # supplier sale starts Friday 5 Dec
+        self.assertEqual(self.early(w, "2026-12-03"), 1000)
+        self.assertEqual(self.early(w, "2026-12-04"), 800)   # Thursday: our sale is open
+        self.assertEqual(self.early(w, "2026-12-05"), 1000)  # Friday: the supplier's own live price is used
+        self.assertEqual(self.early([{**w[0], "supplier": "all"}], "2026-12-04"), 800)
+
+    def test_only_and_missing_percent(self):
+        w = [{"supplier": "lenso", "starts": "2026-12-05", "percent": 20, "only": ["Cartel"]}]
+        self.assertEqual(self.early(w, "2026-12-04"), 1000)
+        self.assertEqual(self.early(w, "2026-12-04", title="Lenso Cartel Wheel"), 800)
+        self.assertEqual(self.early([{"supplier": "lenso", "starts": "2026-12-05"}], "2026-12-04"), 1000)

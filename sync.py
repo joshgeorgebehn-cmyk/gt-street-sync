@@ -259,6 +259,9 @@ def cnc_price(t):
     if m: struct = _money(m.group(1))
     # Rule: whatever price CNC's page shows customers, less $1. The structured figure is only recorded when it differs.
     if shown is None: return None, f"no price shown on the page (structured data says {struct})", ""
+    if m and sale_hold("cnc"):
+        was = _del_amount(m.group(1))
+        if was and was > shown: shown = was  # sale window closing: follow the was price
     note = f"structured data says {struct}, page shows {shown}; used the page" if struct is not None and abs(shown - struct) > 0.5 else ""
     return shown, "", note
 
@@ -291,11 +294,21 @@ def cnc_page(url):
 
 CNC_FULL = os.environ.get("CNC_FULL", "0") == "1"  # read every product page (offsets, part numbers, new sizes); the default reads CNC's shop listing
 
+def _del_amount(block):
+    d = re.search(r"<del[^>]*>(.*?)</del>", block, re.S)
+    a = re.findall(r"woocommerce-Price-amount amount\"><bdi>.*?</span>\s*([\d,]+(?:\.\d+)?)", d.group(1), re.S) if d else []
+    return _money(a[0]) if len(a) == 1 else None
+
+
 def _card_price(block):
     ins = re.search(r"<ins[^>]*>(.*?)</ins>", block, re.S)
     part = ins.group(1) if ins else block
     amts = re.findall(r"woocommerce-Price-amount amount\"><bdi>.*?</span>\s*([\d,]+(?:\.\d+)?)", part, re.S)
-    return _money(amts[0]) if (len(amts) == 1 or (ins and amts)) else None
+    price = _money(amts[0]) if (len(amts) == 1 or (ins and amts)) else None
+    if price is not None and ins and sale_hold("cnc"):
+        was = _del_amount(block)
+        if was and was > price: price = was  # sale window closing: follow the was price
+    return price
 
 def cnc_cards(t):
     """Product cards on one CNC shop listing page: [(url, price, state)] where state is in, out or backorder."""
@@ -437,26 +450,48 @@ SALE_STATS = {}  # supplier id -> {"catalogue", "on_sale", "sale_pct"}: items th
 SALE_WINDOWS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sale_windows.json")
 
 
+def _windows(sid):
+    try:
+        wins = json.load(open(SALE_WINDOWS_FILE)).get("windows", [])
+    except (OSError, ValueError):
+        return []
+    return [w for w in wins if w.get("supplier") in (sid, "all")]
+
+
+def _d(w, key):
+    try:
+        return datetime.date.fromisoformat(w[key])
+    except (KeyError, ValueError, TypeError):
+        return None
+
+
 def sale_hold(sid, today=None):
     """True once our copy of a supplier sale must stop. A supplier can refuse sale pricing on stock bought after its promotion
     ends, so we finish a day earlier than the supplier (buffer_days, default 1): from the supplier's end date, 00:00 Sydney,
     prices follow the supplier's was (compare at) price instead of the sale price. Dates live in sale_windows.json."""
-    try:
-        wins = json.load(open(SALE_WINDOWS_FILE)).get("windows", [])
-    except (OSError, ValueError):
-        return False
     today = today or _syd.date()
-    for w in wins:
-        if w.get("supplier") != sid:
-            continue
-        try:
-            end = datetime.date.fromisoformat(w["ends"])
-        except (KeyError, ValueError):
-            continue
-        # last day we may sell the sale price = end minus buffer; hold from the day after that, until the promotion is long over
-        if end - datetime.timedelta(days=int(w.get("buffer_days", 1))) < today <= end + datetime.timedelta(days=int(w.get("keep_days", 14))):
+    for w in _windows(sid):
+        end = _d(w, "ends")
+        if end and end - datetime.timedelta(days=int(w.get("buffer_days", 1))) < today <= end + datetime.timedelta(days=int(w.get("keep_days", 14))):
             return True
     return False
+
+
+def sale_early(sid, price, title="", today=None):
+    """Price with our early start applied. We open our sale a day before the supplier's (lead_days, default 1), because stock
+    bought the next day gets the supplier's sale price. The supplier's price is not reduced yet, so the window must give the
+    percentage; "only" limits it to titles containing any of the listed words. Once the supplier's sale is live, its own
+    price is used as it is."""
+    today = today or _syd.date()
+    for w in _windows(sid):
+        st, pct = _d(w, "starts"), w.get("percent")
+        if not st or not pct:
+            continue
+        if st - datetime.timedelta(days=int(w.get("lead_days", 1))) <= today < st:
+            only = [x.lower() for x in w.get("only", [])]
+            if not only or any(x in title.lower() for x in only):
+                return round(price * (1 - float(pct) / 100), 2)
+    return price
 
 
 def shopify_supplier_catalogue(cfg):
@@ -733,7 +768,7 @@ def main():
                 sku_set[v["id"]] = new_sku
                 report.setdefault("sku_changes", []).append({"product": name, "from": v["sku"], "to": new_sku})
         cnc_state = ("out", 0) if pg["out"] else (("backorder", 0) if pg.get("backorder") else ("in", STOCK_QTY))
-        decisions.append((p, v, name, pg["price"], cnc_state, PRICE_OFFSET, MIN_PRICE))
+        decisions.append((p, v, name, sale_early("cnc", pg["price"], p["title"]), cnc_state, PRICE_OFFSET, MIN_PRICE))
         report.setdefault("cnc_applied", []).append({"variant": v["id"], "url": url, "name": name, "state": cnc_state[0],
                                                 "own": OWN_STOCK_TAG in [t.lower() for t in p.get("tags", [])]})
 
@@ -810,7 +845,7 @@ def main():
                     rep["stock_unverified"] += 1
                     report.setdefault("stock_unverified", []).append(f"{p['title']} ({name_} {hit[2] or hit[3]})")
             src_price = hit[0] if cfg.get("use_price", True) else v["price"] + offset  # use_price false: our price is left as it is
-            decisions.append((p, v, f"{p['title']} ({name_} {hit[2] or hit[3]})", src_price, src, offset, floor))
+            decisions.append((p, v, f"{p['title']} ({name_} {hit[2] or hit[3]})", sale_early(cfg["id"], src_price, p["title"]) if cfg.get("use_price", True) else src_price, src, offset, floor))
             report.setdefault("supplier_applied", []).append({"variant": v["id"], "store": cfg["store"].rstrip("/"),
                 "handle": hit[3], "sku": hit[2], "vid": hit[4], "offset": offset,
                 "stock": src is not None and OWN_STOCK_TAG not in [t.lower() for t in p.get("tags", [])], "state": src[0] if src else None, "name": p["title"]})
