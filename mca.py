@@ -186,15 +186,29 @@ def load(limit=None):
         have |= {n["handle"] for n in d["nodes"]}
         if not d["pageInfo"]["hasNextPage"]: break
         c = d["pageInfo"]["endCursor"]
+    have_vids = []
+    c = None
+    while True:  # every MCA option already on the site, for the Suspension delivery rate (products added by CSV import too)
+        d = gql("""query($c:String){ productVariants(first:250, after:$c, query:"vendor:'MCA Suspension'"){ pageInfo{hasNextPage endCursor} nodes{ id } } }""", {"c": c})["productVariants"]
+        have_vids += [n["id"] for n in d["nodes"]]
+        if not d["pageInfo"]["hasNextPage"]: break
+        c = d["pageInfo"]["endCursor"]
     todo = [v for v in sorted(groups) if _handle(v) not in have][: limit or None]
     lines = ["", "## MCA Suspension load", "", f"- MCA vehicles: {len(groups)}, options: {sum(len(x) for x in groups.values())}",
              f"- Already on GT Street: {len(groups) - len([v for v in groups if _handle(v) not in have])}",
              f"- {'Would create' if DRY_RUN else 'Creating'}: {len(todo)}"]
-    if DRY_RUN or not todo:
+    if DRY_RUN:
         return lines, []
-    loc = gql(LOC_Q)["locations"]["nodes"][0]["id"]
     prof = next((p["id"] for p in gql("{ deliveryProfiles(first:20){ nodes{ id name } } }")["deliveryProfiles"]["nodes"] if p["name"].lower() == "suspension"), None)
-    made, errors = 0, []
+    errors = []
+    for i in range(0, len(have_vids) if prof else 0, 250):  # idempotent: already associated variants are unchanged
+        e = gql(PROF_M, {"id": prof, "p": {"variantsToAssociate": have_vids[i:i + 250]}})["deliveryProfileUpdate"]["userErrors"]
+        if e: errors.append({"mca_delivery": f"batch {i // 250 + 1}", "errors": e})
+    lines.append(f"- Options on the Suspension delivery rate: {len(have_vids)}")
+    if not todo:
+        return lines, errors
+    loc = gql(LOC_Q)["locations"]["nodes"][0]["id"]
+    made = 0
     for veh in todo:
         r = gql(SET_M, {"i": build(veh, groups[veh], loc)})["productSet"]
         if r["userErrors"]:
