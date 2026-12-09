@@ -189,8 +189,9 @@ def load(limit=None):
     have_vids = []
     c = None
     while True:  # every MCA option already on the site, for the Suspension delivery rate (products added by CSV import too)
-        d = gql("""query($c:String){ productVariants(first:250, after:$c, query:"vendor:'MCA Suspension'"){ pageInfo{hasNextPage endCursor} nodes{ id } } }""", {"c": c})["productVariants"]
-        have_vids += [n["id"] for n in d["nodes"]]
+        # productVariants cannot filter by vendor (Shopify ignores it and returns every variant), so read MCA products
+        d = gql("""query($c:String){ products(first:50, after:$c, query:"vendor:'MCA Suspension'"){ pageInfo{hasNextPage endCursor} nodes{ vendor variants(first:100){ nodes{ id } } } } }""", {"c": c})["products"]
+        have_vids += [v["id"] for n in d["nodes"] if n["vendor"] == VENDOR for v in n["variants"]["nodes"]]
         if not d["pageInfo"]["hasNextPage"]: break
         c = d["pageInfo"]["endCursor"]
     todo = [v for v in sorted(groups) if _handle(v) not in have][: limit or None]
