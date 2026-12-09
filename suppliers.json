@@ -179,5 +179,20 @@
   "enabled": true,
   "note": "Scuderia Autoart has no catalogue feed. Our part numbers are found in its product sitemap and the price is read from each product page. Price only; Akrapovic is made to order so stock is not mirrored.",
   "max_change": 0.3
+ },
+ {
+  "id": "mca",
+  "name": "MCA Suspension",
+  "store": "https://mcasuspension.com",
+  "type": "woo",
+  "brand": "MCA",
+  "query": "vendor:\"MCA Suspension\"",
+  "note": "MCA's own WooCommerce shop, read through its public Store API (mca.py). Our SKU is MCA's part number plus C, F or R for complete set, front pair or rear pair.",
+  "stock_from_catalogue": true,
+  "min_catalogue": 1000,
+  "price_offset": 1,
+  "min_price": 5,
+  "max_change": 0.3,
+  "enabled": true
  }
 ]

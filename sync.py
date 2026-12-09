@@ -784,6 +784,12 @@ def main():
         if cfg.get("type") == "sitemap":
             pre = shopify_products(cfg["query"]) if source == "admin" else []
             by_sku, by_title = sitemap_supplier_catalogue(cfg, {sku_norm(v["sku"], cfg.get("sku_prefix", "")) for p in pre for v in p["variants"] if v["sku"]})
+        elif cfg.get("type") == "woo":  # MCA Suspension (WooCommerce Store API), see mca.py
+            import mca
+            try:
+                by_sku, by_title, SALE_STATS[cfg["id"]] = mca.supplier_catalogue(cfg, hold=sale_hold(cfg["id"]))
+            except Exception as e:
+                print(f"{cfg['name']} catalogue failed: {e}", flush=True); by_sku, by_title = None, None
         else:
             by_sku, by_title = shopify_supplier_catalogue(cfg)
         rep = {"products": 0, "variants_matched": 0, "unmatched": [], "error": None, **SALE_STATS.get(cfg["id"], {})}
@@ -821,7 +827,7 @@ def main():
         # it low or on back order), and the rest are re-read in rotation, a third each update. The weekly full sweep
         # (or STOCK_FULL=1) reads them all. Unread products keep their current stock.
         pages = {}
-        if cfg.get("use_stock", True):
+        if cfg.get("use_stock", True) and not cfg.get("stock_from_catalogue"):
             need = set()
             for _, v, h in matched:
                 ours = our_state(v)
@@ -838,7 +844,9 @@ def main():
                 sku_set[v["id"]] = hit[2]
                 report.setdefault("sku_changes", []).append({"product": p["title"], "from": v["sku"], "to": hit[2]})
             src = None  # None = stock left unchanged
-            if cfg.get("use_stock", True):
+            if cfg.get("stock_from_catalogue"):  # the catalogue itself says in or out of stock (MCA builds to order)
+                src = ("in", STOCK_QTY) if hit[1] else ("out", 0)
+            elif cfg.get("use_stock", True):
                 q = pages.get(hit[3], {}).get(hit[4])
                 src = stock_state(hit[1], q[0], q[1]) if q else None
                 if src is None and hit[3] in pages:

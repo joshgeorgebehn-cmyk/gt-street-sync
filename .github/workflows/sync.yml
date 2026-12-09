@@ -70,6 +70,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: MCA Suspension new vehicles
+        continue-on-error: true   # adds MCA vehicles not yet on the site; never fails the update itself
+        if: ${{ !inputs.only || contains(inputs.only, 'mca') }}
+        env:
+          SHOPIFY_STORE: ${{ secrets.SHOPIFY_STORE }}
+          SHOPIFY_ADMIN_TOKEN: ${{ secrets.SHOPIFY_ADMIN_TOKEN }}
+          SHOPIFY_CLIENT_ID: ${{ secrets.SHOPIFY_CLIENT_ID }}
+          SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+        run: python3 mca.py
       - name: Read every supplier website live and apply prices and stock
         env:
           SHOPIFY_STORE: ${{ secrets.SHOPIFY_STORE }}
