@@ -418,7 +418,19 @@ def wheel_key(title, size, pcd, off):
     t = re.sub(r"\(.*?\)", "", (title or "").lower()).replace("d1r-evo", "d-1r evo")
     t = re.sub(r"[^a-z0-9]", "", t)
     s = re.sub(r"[^0-9x.]", "", (size or "").lower())
-    p = "x".join(str(float(x)).rstrip("0").rstrip(".") for x in re.findall(r"\d+(?:\.\d+)?", pcd or "")[:2])
+    pl = (pcd or "").lower()
+    fmt = lambda x: str(float(x)).rstrip("0").rstrip(".")
+    nums = [float(x) for x in re.findall(r"\d+(?:\.\d+)?", re.sub(r"\(.*?\)", "", pl))]
+    circles, holes = [x for x in nums if x >= 90], [x for x in nums if x < 90]
+    if "blank" in pl or "undrilled" in pl:
+        p = "blank"
+    elif len(circles) >= 2 and holes:  # dual drilled: Lenso '10/100-114.3' = our '5x100 / 5x114.3'
+        studs = holes[0] / 2 if len(holes) == 1 and holes[0] >= 8 else holes[0]
+        p = f"{fmt(studs)}x" + "-".join(fmt(c) for c in sorted(circles))
+    else:
+        p = "x".join(fmt(x) for x in nums[:2])
+    tag = re.sub(r"[^a-z]", "", "".join(re.findall(r"\((.*?)\)", pl)))  # 'ULTRA DISH' / 'Big Brake' keep sizes apart
+    if tag and p != "blank": p += "-" + tag
     m = re.fullmatch(r"(-?)(\d+(?:\.\d+)?)([pn]?)", (off or "").strip().lower().replace("+", ""))
     if not (t and s and p and m): return None
     n = float(m.group(2))
@@ -522,7 +534,7 @@ def shopify_supplier_catalogue(cfg):
                     px, held = was, held + 1  # sale window closing: follow the was price, not the sale price
                 rec = (px, bool(v.get("available", True)), clean_sku(v.get("sku")), p["handle"], v["id"])
                 if rec[2]: by_sku[sku_norm(rec[2])] = rec
-                if cfg.get("match_wheel_options") and rec[2]:
+                if cfg.get("match_wheel_options"):  # also sizes the supplier lists without a part number
                     parts = [a.strip() for a in (v.get("title") or "").split(" / ")]
                     wk = wheel_key(p["title"], *parts) if len(parts) == 3 else None
                     if wk: seen[wk] = seen.get(wk, 0) + 1; by_title[wk] = rec
