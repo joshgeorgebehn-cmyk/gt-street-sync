@@ -571,6 +571,8 @@ def our_state(v):
 
 STATE_LABEL = {"in": "In stock", "low": "Low stock", "backorder": "Back order", "out": "Out of stock"}
 
+NOT_DUE = {}  # supplier name -> next due date, for suppliers that run every few days
+
 def load_suppliers():
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "suppliers.json")
     with open(path) as f:
@@ -580,6 +582,12 @@ def load_suppliers():
     for c in cfg:
         on = os.environ.get(c["id"].upper().replace("-", "_"), "1" if c.get("enabled", True) else "0") == "1"
         if only and only != {"suppliers"}: on = c["id"].lower() in only  # "suppliers" = every enabled supplier, no CNC
+        # Slow suppliers can run less often: "every_days": 2 = the morning update every second day (Sydney date), plus
+        # the weekly full sweep. A supplier named in ONLY always runs.
+        n = int(c.get("every_days", 1))
+        if on and n > 1 and not only and os.environ.get("CNC_FULL") != "1" and not (_syd.toordinal() % n == 0 and _syd.hour < 11):
+            nxt = _syd.date() + datetime.timedelta(days=(n - _syd.toordinal() % n) % n or n)
+            NOT_DUE[c["name"]] = nxt.strftime("%d/%m"); on = False
         if on: out.append(c)
     return out
 
@@ -782,9 +790,11 @@ def main():
     report["cnc_seconds"] = round(time.time() - _T0)
     # Other suppliers with a public Shopify catalogue (suppliers.json).
     report["suppliers"] = {}
+    _sups = load_suppliers()
+    report["suppliers_not_due"] = dict(NOT_DUE)
     claimed: dict[str, str] = {}  # variant id -> supplier that owns it; a variant matched by two suppliers is written once
     _prev = None
-    for cfg in load_suppliers():
+    for cfg in _sups:
         _ts = time.time()
         if _prev: _prev[0]["seconds"] = round(_ts - _prev[1])
         name_ = cfg["name"]
@@ -856,6 +866,11 @@ def main():
             elif cfg.get("use_stock", True):
                 q = pages.get(hit[3], {}).get(hit[4])
                 src = stock_state(hit[1], q[0], q[1]) if q else None
+                if src is None and (our_state(v) == "out") == bool(hit[1]):
+                    # No usable quantity (LOADED and others hide it) but the supplier's own in stock / sold out flag
+                    # disagrees with ours: follow the flag rather than leaving a sold out size buyable.
+                    src = ("in", STOCK_QTY) if hit[1] else ("out", 0)
+                    rep["stock_from_flag"] = rep.get("stock_from_flag", 0) + 1
                 if src is None and hit[3] in pages:
                     rep["stock_unverified"] += 1
                     report.setdefault("stock_unverified", []).append(f"{p['title']} ({name_} {hit[2] or hit[3]})")

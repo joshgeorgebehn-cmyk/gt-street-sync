@@ -23,7 +23,9 @@
   "price_offset": 1,
   "min_price": 5,
   "min_catalogue": 2000,
-  "enabled": true
+  "enabled": true,
+  "every_days": 2,
+  "note": " Runs every second morning (about 100 minutes of page reads), plus the weekly full sweep."
  },
  {
   "id": "alucab",
@@ -77,7 +79,7 @@
   "name": "Just Jap",
   "store": "https://justjap.com",
   "brand": "",
-  "query": "tag:\"supplier:justjap\"",
+  "query": "tag:\"supplier:justjap\" AND NOT vendor:\"BC Racing\"",
   "match_title": false,
   "set_sku": false,
   "price_offset": 1,

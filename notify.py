@@ -479,6 +479,8 @@ def build(manifest: dict) -> tuple[str, str, dict, bytes]:
                 srows.append(pair_row(esc(name), "carried over, next update"))
             else:
                 srows.append(pair_row(esc(name), f'{sv.get("variants_matched", 0):,} products checked'))
+        for name, nxt in (r.get("suppliers_not_due") or {}).items():
+            srows.append(pair_row(esc(name), f"checked every second day, next {esc(nxt)}"))
         inner.append(section("Suppliers", "Where each brand's prices and stock come from, as of the latest update.", srows))
 
     body = shell("".join(inner), ok, headline, date_txt, runs_url)
