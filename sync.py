@@ -599,6 +599,7 @@ def main():
     if not run_cnc: products = []
     idx = cnc_index() if run_cnc else {}
     ranges = {k[0] for k in idx}
+    cnc_blocked = run_cnc and len(idx) < 3000  # CNC's sitemaps refused or empty: nothing can be matched this run
     report = {"started": started.isoformat(), "dry_run": DRY_RUN, "products": len(products), "cnc_pages_known": len(idx),
               "unmatched_products": [], "unmatched_variants": [], "missing_offsets": [], "held": [],
               "price_changes": [], "sold_out": [], "back_in_stock": [], "errors": []}
@@ -651,7 +652,11 @@ def main():
     pages = {}
     fast = False
     skip_read = False
-    if not CNC_FULL and urls:
+    if cnc_blocked:
+        report["cnc_read_mode"] = f"skipped this run (CNC refused the request: {len(idx)} pages listed)"
+        report["cnc_blocked"] = True
+        print(report["cnc_read_mode"], flush=True)
+    elif not CNC_FULL and urls:
         fp, why = cnc_fast_pages(urls)
         if fp is not None:
             pages, fast = fp, True

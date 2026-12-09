@@ -471,7 +471,7 @@ def build(manifest: dict) -> tuple[str, str, dict, bytes]:
     if m["suppliers"]:
         lab, r = m["suppliers"][-1]
         cnc_skip = str(r.get("cnc_read_mode", "")).startswith("skipped") or (r.get("cnc_pages_read") and r.get("cnc_pages_failed", 0) > 0.2 * r["cnc_pages_read"])
-        srows.append(pair_row("CNC Wheels (GT Form, JSR, Black Rock)", "carried over, next update" if cnc_skip else f'{r.get("cnc_pages_read", 0):,} wheel sizes checked'))
+        srows.append(pair_row("CNC Wheels (GT Form, JSR, Black Rock)", "NOT CHECKED: CNC is blocking the sync, prices unchanged" if r.get("cnc_blocked") else "carried over, next update" if cnc_skip else f'{r.get("cnc_pages_read", 0):,} wheel sizes checked'))
         for name, sv in (r.get("suppliers") or {}).items():
             if not isinstance(sv, dict):
                 continue
