@@ -58,7 +58,9 @@ CNC_DELAY = float(os.environ.get("CNC_DELAY", "0.5"))
 CNC_WORKERS = int(os.environ.get("CNC_WORKERS", "4"))
 VENDORS = ("GT Form", "JSR", "Black Rock")
 BRAND_PREFIX = ("gt-form", "jsr", "black-rock")
-UA = "GTStreetStockSync/1.0 (+https://gtstreet.au; sales@gtstreet.au)"
+# CNC's firewall rejects any request whose name does not start "Mozilla/5.0". CNC confirmed by phone on 10/12/2026 that
+# GT Street may use this checker but could not change its firewall, so the name keeps that prefix and still says who we are.
+UA = "Mozilla/5.0 (compatible; GTStreetStockSync/1.0; +https://gtstreet.au; sales@gtstreet.au)"
 
 # GT Street title (normalised) -> CNC range name (normalised), where the two name the same wheel differently.
 ALIAS = {
