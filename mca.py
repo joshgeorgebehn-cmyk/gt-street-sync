@@ -121,14 +121,34 @@ def _attrs(p):
     return {k: v.rstrip(".") for k, v in a.items() if k.lower() not in ("set / pair", "set/pair", "units required") and v}
 
 
+# MCA names some cars more than one way; each is one GT Street product under the first name (merged 10/12/2026).
+SAME_CAR = {
+    "C33 Laurel": "Nissan C33 Laurel",
+    "RX8": "Mazda RX8",
+    "Mazda RX8 All": "Mazda RX8",
+    "TT 8J": "Audi TT 8J",
+    "TT 8S": "Audi TT 8S",
+    "Honda S2000 All": "Honda S2000",
+    "Nissan 370Z All": "Nissan 370Z",
+    "HSV VT Series Sedan 1 (97-6/99)": "HSV VT Sedan Series 1 (97-6/99)",
+    "Nissan Stagea 1 Series C34 260RS": "Nissan Stagea Series 1 C34 260RS",
+    "Nissan Stagea 1 Series C34 RS4": "Nissan Stagea Series 1 C34 RS4",
+    "Subaru Impreza 00-05 GD STI Gen2": "Subaru Impreza 00-05 STI GD Gen2",
+    "Skoda Octavia RS E5": "Skoda Octavia RS 5E",
+    "Lexus IS250": "Lexus IS250 (XE20)",
+    "Holden Commodore VU Ute Suspension": "Holden Commodore VU Ute"
+}
+
+
 def vehicles(cat):
     """{vehicle name: [(sku, rec)]}. MCA spells some vehicles two ways (Golf MK7 / Golf Mk7, JZS161 / JZS 161); those are
     one GT Street product, named as MCA spells it most often, with one option per range and set."""
     by_key, names = {}, {}
     for k, r in sorted(cat.items()):
         if not r["range"]: continue
-        nk = re.sub(r"[^a-z0-9]", "", r["vehicle"].lower())
-        names.setdefault(nk, []).append(r["vehicle"])
+        veh = SAME_CAR.get(r["vehicle"], r["vehicle"])
+        nk = re.sub(r"[^a-z0-9]", "", veh.lower())
+        names.setdefault(nk, []).append(veh)
         grp = by_key.setdefault(nk, {})
         grp.setdefault((r["range"], r["set"]), (k, r))
     return {max(set(names[nk]), key=names[nk].count): list(g.values()) for nk, g in by_key.items()}
@@ -206,6 +226,23 @@ def load(limit=None):
         e = gql(PROF_M, {"id": prof, "p": {"variantsToAssociate": have_vids[i:i + 250]}})["deliveryProfileUpdate"]["userErrors"]
         if e: errors.append({"mca_delivery": f"batch {i // 250 + 1}", "errors": e})
     lines.append(f"- Options on the Suspension delivery rate: {len(have_vids)}")
+    # Keep each existing vehicle's description in step with its ranges (merged products gained ranges).
+    fixed = 0
+    by_handle = {_handle(v): v for v in groups}
+    c = None
+    while True:
+        d = gql("""query($c:String){ products(first:50, after:$c, query:"vendor:'MCA Suspension'"){ pageInfo{hasNextPage endCursor} nodes{ id handle descriptionHtml } } }""", {"c": c})["products"]
+        for n in d["nodes"]:
+            v = by_handle.get(n["handle"])
+            if not v: continue
+            want = build(v, groups[v], "x")["descriptionHtml"]
+            if want != (n["descriptionHtml"] or ""):
+                e = gql("""mutation($p:ProductUpdateInput!){ productUpdate(product:$p){ userErrors{ message } } }""", {"p": {"id": n["id"], "descriptionHtml": want}})["productUpdate"]["userErrors"]
+                if e: errors.append({"mca_description": n["handle"], "errors": e})
+                else: fixed += 1
+        if not d["pageInfo"]["hasNextPage"]: break
+        c = d["pageInfo"]["endCursor"]
+    lines.append(f"- Descriptions brought up to date: {fixed}")
     if not todo:
         return lines, errors
     loc = gql(LOC_Q)["locations"]["nodes"][0]["id"]
