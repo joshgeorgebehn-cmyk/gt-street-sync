@@ -23,9 +23,9 @@
   "price_offset": 1,
   "min_price": 5,
   "min_catalogue": 2000,
-  "enabled": true,
+  "enabled": false,
   "every_days": 2,
-  "note": " Runs every second morning (about 100 minutes of page reads), plus the weekly full sweep."
+  "note": "Dropped 11/12/2026 with Just Jap (their BC Racing supplier); products archived by retire.py."
  },
  {
   "id": "alucab",
