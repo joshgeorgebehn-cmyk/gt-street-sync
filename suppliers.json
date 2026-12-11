@@ -85,8 +85,8 @@
   "price_offset": 1,
   "min_price": 5,
   "min_catalogue": 1000,
-  "enabled": true,
-  "note": "JustJap is the Australian distributor for Blitz, Fujitsubo, JJR, HPI and others. Enabled 18 Nov 2026 at the owner's direction; price and stock from JustJap's own site."
+  "enabled": false,
+  "note": "Dropped 11/12/2026 at the owner's direction; its products are archived by retire.py."
  },
  {
   "id": "toughdog",
