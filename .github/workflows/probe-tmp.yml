@@ -11,18 +11,24 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: main
+          ref: improve/remus-mode-check
       - uses: actions/checkout@v6
         with:
           path: probe-src
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - name: Remus at Mode Auto Concepts (reads only)
+      - name: Dry run of the sync for the Mode Remus check only (changes nothing)
         env:
           SHOPIFY_STORE: ${{ secrets.SHOPIFY_STORE }}
           SHOPIFY_ADMIN_TOKEN: ${{ secrets.SHOPIFY_ADMIN_TOKEN }}
           SHOPIFY_CLIENT_ID: ${{ secrets.SHOPIFY_CLIENT_ID }}
           SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
           DRY_RUN: "1"
-        run: python3 probe-src/probe/unmatched.py
+          ONLY: remus-mode
+          PRICE_OFFSET: "1"
+          MIN_PRICE: "10"
+          BIG_DROP: "0.20"
+        run: |
+          python3 sync.py > /dev/null 2>sync.err || (tail -20 sync.err; exit 1)
+          python3 probe-src/probe/unmatched.py
