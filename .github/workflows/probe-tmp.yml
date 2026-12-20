@@ -1,4 +1,4 @@
-name: Temporary probe (unmatched suppliers, read only)
+name: Temporary probe (MCA user agents, read only)
 on:
   push:
     branches: [probe/alucab-mca-tmp]
@@ -7,22 +7,24 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: improve/bilstein-match
-      - uses: actions/checkout@v6
-        with:
-          path: probe-src
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-      - name: Why supplier products do not match (reads only)
-        env:
-          SHOPIFY_STORE: ${{ secrets.SHOPIFY_STORE }}
-          SHOPIFY_ADMIN_TOKEN: ${{ secrets.SHOPIFY_ADMIN_TOKEN }}
-          SHOPIFY_CLIENT_ID: ${{ secrets.SHOPIFY_CLIENT_ID }}
-          SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
-          DRY_RUN: "1"
-        run: python3 probe-src/probe/unmatched.py
+      - name: Which honest user agents MCA's store API accepts (read only, no secrets)
+        run: |
+          set +e
+          U='https://mcasuspension.com/wp-json/wc/store/v1/products?per_page=5&page=1'
+          for ua in "GTStreetStockSync/1.0 (+https://gtstreet.au)" "GTStreetStockSync/1.0" "Mozilla/5.0 (compatible; GTStreetStockSync/1.0; +https://gtstreet.au)" "Python-urllib/3.12" "curl/8.5.0"; do
+            echo "== $ua"
+            curl -sS -o /tmp/b -m 30 -A "$ua" -H 'Accept: application/json' -w 'status=%{http_code} bytes=%{size_download}\n' "$U"
+            sleep 2
+          done
+          echo "== python urllib with honest UA"
+          python3 - <<'PY'
+          import urllib.request, json
+          for ua in ("GTStreetStockSync/1.0 (+https://gtstreet.au)", "Mozilla/5.0 (compatible; GTStreetStockSync/1.0; +https://gtstreet.au)"):
+              try:
+                  r = urllib.request.urlopen(urllib.request.Request("https://mcasuspension.com/wp-json/wc/store/v1/products?per_page=100&page=1", headers={"User-Agent": ua, "Accept": "application/json"}), timeout=60)
+                  print(ua, "->", r.status, len(json.load(r)), "products")
+              except Exception as e:
+                  print(ua, "->", type(e).__name__, e)
+          PY
