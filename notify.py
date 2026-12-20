@@ -162,6 +162,11 @@ def load_checks(manifest: dict) -> list[dict]:
             chk["portals"] = json.load(open(os.path.join(d, "portals.json")))
         except (OSError, ValueError):
             chk["portals"] = None
+        try:
+            st = json.load(open(os.path.join(d, "steps.json")))
+            chk["steps"] = st if isinstance(st, dict) else {}
+        except (OSError, ValueError):
+            chk["steps"] = {}  # older runs have no step results
         if chk["report"] is not None:
             chk["verify"] = load_verify(d)
             if not chk["verify"].get("ran"):
@@ -319,6 +324,30 @@ def shell(inner: str, ok: bool, headline: str, date_txt: str, runs_url: str) -> 
             + '</td></tr></table></td></tr></table></body></html>')
 
 
+STEP_NAMES = {"retire": "Retiring Just Jap and BC Racing products", "mca": "Adding new MCA Suspension vehicles",
+              "sync": "The main price and stock update", "channels": "Sales channel coverage",
+              "maintenance": "Description upkeep", "verify": "The independent recheck"}
+
+
+def attention_items(checks: list[dict], m: dict) -> list[str]:
+    """Plain lines for the Needs attention box: steps that failed (even the ones allowed to fail quietly) and
+    suppliers that could not be read in any update of the period."""
+    done = [c for c in checks if c.get("report") is not None or c.get("steps")]
+    items = []
+    for key, label in STEP_NAMES.items():
+        failed = sum(1 for c in done if (c.get("steps") or {}).get(key) == "failure")
+        if failed:
+            items.append(f"{label} failed in {failed} of {len(done)} update{'s' if len(done) != 1 else ''}.")
+    good = m["good"]
+    if good:
+        names = set().union(*[set((c["report"].get("suppliers") or {}).keys()) for c in good])
+        for nm in sorted(names):
+            errs = [isinstance((c["report"].get("suppliers") or {}).get(nm), dict) and (c["report"]["suppliers"][nm]).get("error") for c in good]
+            if all(errs):
+                items.append(f"{nm} could not be read in any update since the last digest, so its prices and stock were not updated.")
+    return items
+
+
 def check_result(c: dict) -> str:
     if c["report"] is None:
         return f'<b style="color:{RED}">{esc("; ".join(c["problems"]) or "no report")}</b>'
@@ -367,6 +396,10 @@ def build(manifest: dict) -> tuple[str, str, dict, bytes]:
     for n in active_notices(manifest.get("digest_date", "")):
         inner.append(f'<tr><td style="padding:0 28px 14px"><div style="background:{LIGHT};border-left:4px solid {INK};padding:12px 14px;border-radius:6px;font-size:14px;line-height:1.5">'
                      f'<b>{esc(n.get("title", "Notice"))}</b><br>{esc(n.get("text", ""))}</div></td></tr>')
+    att = attention_items(checks, m)
+    if att:
+        inner.append(f'<tr><td style="padding:0 28px 14px"><div style="background:#FFF4E5;border-left:4px solid {AMBER};padding:12px 14px;border-radius:6px;font-size:14px;line-height:1.5">'
+                     f'<b>Needs attention</b><br>' + "<br>".join(esc(a) for a in att) + '</div></td></tr>')
     inner.append(f'<tr><td style="padding:6px 28px 14px;font-size:15px;line-height:1.5;color:#333">{lead}</td></tr>')
 
     sold = sum(1 for s in m["stock"] if s.get("state") == "out" or s.get("now") == "Out of stock")
@@ -487,7 +520,8 @@ def build(manifest: dict) -> tuple[str, str, dict, bytes]:
     summary = {"subject": subject, "checks": [{"label": c.get("label"), "run_id": c.get("run_id"), "url": c.get("url"),
                "usable": c["report"] is not None, "problems": c["problems"]} for c in checks],
                "price_changes": len(m["prices"]), "stock_changes": len(m["stock"]), "new_sizes": len(m["new"]),
-               "discontinued": len(m["disc"]), "errors": len(m["errors"]), "mismatches": len(m["mismatches"]), "attention": attention}
+               "discontinued": len(m["disc"]), "errors": len(m["errors"]), "mismatches": len(m["mismatches"]), "attention": attention or bool(att),
+               "needs_attention": att}
     return subject, body, summary, csv_bytes
 
 

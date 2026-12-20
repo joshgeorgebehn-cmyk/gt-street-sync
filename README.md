@@ -41,7 +41,7 @@ in `suppliers.json`:
 - price = supplier price minus `price_offset`; sold out at the supplier means Sold out here
 - `enabled: false` turns a supplier off
 
-Current: XForce, BC Racing and Alu-Cab on; Just Jap off. To test one supplier quickly, run the workflow with
+Current: XForce and Alu-Cab on; Just Jap and BC Racing off (retired 11/12/2026). Alu-Cab lists under 100 part numbers, so its floor is 50. To test one supplier quickly, run the workflow with
 `only` set to its id (e.g. `xforce`); CNC is skipped unless `cnc` is listed.
 
 ## Daily digest email
@@ -69,6 +69,10 @@ the next attempt retries.
 counted as zero changes. A variant changed in both checks shows once, from its first price to its last (stock likewise).
 Missing or failed independent rechecks, mismatches, errors and held prices are "Need you" items.
 
+**Needs attention.** Each run uploads `steps.json` with every step's result before `continue-on-error`, so a step that
+failed quietly (retiring, MCA vehicles, channels, descriptions, the recheck) is named in an amber box at the top of the email.
+The box also names any supplier whose catalogue could not be read in any update since the last digest.
+
 **Delivery.** Microsoft 365 first, then SMTP, with `price_changes.csv` attached. Throttling, server errors and timeouts are
 retried with backoff; bad credentials or permissions are not. If both fail, one GitHub issue per day is opened (or commented
 on) with label `sync-attention`, and the job goes red. Issues are never closed automatically. `delivery.json` (in the
@@ -87,7 +91,22 @@ from `tests/fixtures`; it never touches Shopify.
 - Entra app: Microsoft Graph **Mail.Send, Application** permission, with **admin consent granted**.
 - Workflow permissions are set in the YAML: digest `contents: read, actions: read, issues: write`.
 
-**Tests.** `python3 -m unittest discover -s tests -v` (41 tests, all external services mocked).
+**Tests.** `python3 -m unittest discover -s tests -v` (85 tests, all external services mocked).
+
+## On-time runs (outside timer)
+
+GitHub often starts scheduled runs hours late (the 5:47am run has started as late as 9:30am). The sync workflow can be
+started on time by an outside timer instead; the GitHub crons then stay as a backup and stand down when the timer has
+started a check in the last 5 hours (`digest.py gate`). Set up once:
+
+1. GitHub, Settings, Developer settings, Fine-grained tokens: a token for this repository only, with **Actions: Read and
+   write**. Note its expiry date.
+2. cron-job.org (free): two jobs in time zone Australia/Sydney, at 5:47am and 12:47pm daily. Each is a POST to
+   `https://api.github.com/repos/joshgeorgebehn-cmyk/gt-street-sync/actions/workflows/sync.yml/dispatches` with headers
+   `Authorization: Bearer <token>`, `Accept: application/vnd.github+json` and body
+   `{"ref":"main","inputs":{"source":"scheduler"}}`. GitHub answers 204 when the run starts.
+
+The Wednesday 9:17pm full sweep stays on the GitHub cron.
 
 ## Dealer portals (NYC Wheels and CoolDrive)
 
