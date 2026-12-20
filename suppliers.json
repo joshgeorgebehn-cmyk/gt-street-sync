@@ -37,7 +37,7 @@
   "set_sku": false,
   "price_offset": 1,
   "min_price": 5,
-  "min_catalogue": 100,
+  "min_catalogue": 50,
   "enabled": true
  },
  {
