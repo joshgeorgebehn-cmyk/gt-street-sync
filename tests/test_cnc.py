@@ -82,3 +82,15 @@ class SupplierPrefix(unittest.TestCase):
             by_sku, _ = sync.shopify_supplier_catalogue({"id": "t", "store": "https://s", "brand": "Bilstein", "supplier_sku_prefix": "BIL"})
         self.assertIn(sync.sku_norm("BIL-24-277969", "BIL-"), by_sku)
         self.assertIn("35120414", by_sku)
+
+
+class IgnoreSales(unittest.TestCase):
+    def test_price_check_source_uses_was_price_during_its_sales(self):
+        import json as _j
+        page = _j.dumps({"products": [{"title": "Remus Axle-Back", "handle": "rb", "variants": [
+            {"id": 1, "sku": "088015 1500", "price": "1700.00", "compare_at_price": "2000.00", "available": True}]}]})
+        from unittest import mock
+        for ignore, want in ((True, 2000.0), (False, 1700.0)):
+            with mock.patch.object(sync, "http", side_effect=[(200, page), (200, '{"products": []}')]), mock.patch.object(sync.time, "sleep"):
+                by_sku, _ = sync.shopify_supplier_catalogue({"id": "t-mode", "store": "https://s", "brand": "Remus", "ignore_sales": ignore})
+            self.assertEqual(by_sku[sync.sku_norm("REM-088015-1500", "REM-")][0], want)
