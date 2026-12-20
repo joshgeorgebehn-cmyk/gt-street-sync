@@ -7,11 +7,22 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
-      - name: What MCA's store API sends back (read only, no secrets)
-        run: |
-          set +e
-          curl -sS -D - -o /tmp/b -m 30 -A "GTStreetStockSync/1.0 (+https://gtstreet.au)" -H 'Accept: application/json' 'https://mcasuspension.com/wp-json/wc/store/v1/products?per_page=5&page=1' | grep -i -E '^HTTP|server|x-|cf-|set-cookie|content-type' | sed 's/=[^;]*/=.../'
-          echo; head -c 400 /tmp/b; echo
-          echo "== runner IP range owner"; curl -sS -m 10 https://ipinfo.io/org; echo
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - uses: actions/checkout@v6
+        with:
+          path: probe-src
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Remus at Mode Auto Concepts (reads only)
+        env:
+          SHOPIFY_STORE: ${{ secrets.SHOPIFY_STORE }}
+          SHOPIFY_ADMIN_TOKEN: ${{ secrets.SHOPIFY_ADMIN_TOKEN }}
+          SHOPIFY_CLIENT_ID: ${{ secrets.SHOPIFY_CLIENT_ID }}
+          SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
+          DRY_RUN: "1"
+        run: python3 probe-src/probe/unmatched.py
