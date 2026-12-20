@@ -417,3 +417,23 @@ class DryRunAndTestMode(unittest.TestCase):
             finally:
                 os.chdir(cwd)
         self.assertEqual(sent["to"], ["joshua.b@gtstreet.au"]); self.assertTrue(sent["subj"].startswith("TEST, sent to you only"))
+
+
+class NeedsAttention(Base):
+    def test_quiet_step_failure_is_named(self):
+        json.dump({"retire": "failure", "sync": "success"}, open("f/run_am/steps.json", "w"))
+        s, body, summary, _ = notify.build(self.manifest())
+        self.assertIn("Needs attention", body)
+        self.assertIn("Retiring Just Jap and BC Racing products failed in 1 of", body)
+        self.assertTrue(summary["attention"])
+
+    def test_supplier_unread_in_every_update_is_named(self):
+        for name in ("run_am", "run_mid"):
+            r = self.report(name); r["suppliers"]["XForce"]["error"] = "XForce catalogue could not be read"; self.write_report(name, r)
+        s, body, *_ = notify.build(self.manifest())
+        self.assertIn("XForce could not be read in any update since the last digest", body)
+
+    def test_all_clear_shows_no_box(self):
+        json.dump({"retire": "success", "sync": "success"}, open("f/run_am/steps.json", "w"))
+        s, body, summary, _ = notify.build(self.manifest())
+        self.assertNotIn("Needs attention", body); self.assertEqual(summary["needs_attention"], [])

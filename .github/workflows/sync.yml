@@ -49,7 +49,7 @@ jobs:
       go: ${{ steps.gate.outputs.go }}
       full: ${{ steps.gate.outputs.full }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: "Twice a day Sydney time, every supplier"
         id: gate
         env:
@@ -66,11 +66,12 @@ jobs:
       group: cnc-sync
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - name: Retire dropped supplier products (Just Jap)
+        id: retire
         continue-on-error: true   # archives and redirects; never fails the update itself
         env:
           SHOPIFY_STORE: ${{ secrets.SHOPIFY_STORE }}
@@ -80,6 +81,7 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
         run: python3 retire.py
       - name: MCA Suspension new vehicles
+        id: mca
         continue-on-error: true   # adds MCA vehicles not yet on the site; never fails the update itself
         if: ${{ !inputs.only || contains(inputs.only, 'mca') }}
         env:
@@ -90,6 +92,7 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
         run: python3 mca.py
       - name: Read every supplier website live and apply prices and stock
+        id: sync
         env:
           SHOPIFY_STORE: ${{ secrets.SHOPIFY_STORE }}
           SHOPIFY_ADMIN_TOKEN: ${{ secrets.SHOPIFY_ADMIN_TOKEN }}
@@ -104,6 +107,7 @@ jobs:
           CNC_FULL: ${{ (inputs.full_cnc || needs.gate.outputs.full == 'true') && '1' || '0' }}
         run: python3 sync.py
       - name: Sales channel coverage
+        id: channels
         continue-on-error: true   # reporting and upkeep only: never fails the update itself
         if: always()
         env:
@@ -118,6 +122,7 @@ jobs:
           ONLY: ${{ inputs.only || '' }}
         run: python3 channels.py
       - name: Description upkeep
+        id: maintenance
         continue-on-error: true   # reporting and upkeep only: never fails the update itself
         if: always()
         env:
@@ -133,6 +138,7 @@ jobs:
           CNC_DESCRIPTIONS_APPLY: ${{ vars.CNC_DESCRIPTIONS_APPLY || '1' }}
         run: python3 maintenance.py
       - name: Independent re-check against supplier websites
+        id: verify
         continue-on-error: true   # reporting and upkeep only: never fails the update itself
         if: (success() || failure())
         env:
@@ -146,12 +152,19 @@ jobs:
           BIG_DROP: ${{ vars.BIG_DROP || '0.20' }}
           ONLY: ${{ inputs.only || '' }}
         run: python3 verify.py
+      - name: Record step results
+        if: always()
+        env:
+          STEPS: ${{ toJSON(steps) }}
+        # outcome is the result before continue-on-error, so a step that failed quietly still shows here; the digest reads it.
+        run: |
+          python3 -c "import json, os; s = json.loads(os.environ['STEPS']); json.dump({k: v.get('outcome') for k, v in s.items()}, open('steps.json', 'w'), indent=1)"
       - name: Summary
         if: always()
         run: |
           test -f report.md && cat report.md >> "$GITHUB_STEP_SUMMARY" || echo "No sync report" >> "$GITHUB_STEP_SUMMARY"
           for f in verify.md channels.md maintenance.md portals.md; do test -f $f && cat $f >> "$GITHUB_STEP_SUMMARY" || true; done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: sync-report
@@ -164,6 +177,7 @@ jobs:
             maintenance.md
             portals.md
             portals.json
+            steps.json
           retention-days: 60
 
 # Schedules re-saved 18 Nov 2026 so they bind to the repository owner account.
