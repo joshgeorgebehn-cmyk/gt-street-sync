@@ -285,7 +285,7 @@ def cnc_page(url):
     shown_out = stock.lower() == "out of stock"
     struct_out = avail == "OutOfStock" if avail else None
     if price is not None and struct_out is not None and shown_out != struct_out:
-        price, why, note = None, f"stock readings disagree (page says '{stock or 'in stock'}', structured data says {avail})"
+        price, why, note = None, f"stock readings disagree (page says '{stock or 'in stock'}', structured data says {avail})", ""
     offsets = [o.strip().replace(" ", "") for o in attrs.get("offset", "").split(",") if o.strip()]
     offsets = [("+" + o) if re.match(r"^\d", o) else o for o in offsets]
     msku = re.search(r'class="sku">\s*([^<\s][^<]*?)\s*<', t)
