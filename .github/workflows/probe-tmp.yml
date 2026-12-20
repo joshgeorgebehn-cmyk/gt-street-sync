@@ -9,22 +9,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Which honest user agents MCA's store API accepts (read only, no secrets)
+      - name: What MCA's store API sends back (read only, no secrets)
         run: |
           set +e
-          U='https://mcasuspension.com/wp-json/wc/store/v1/products?per_page=5&page=1'
-          for ua in "GTStreetStockSync/1.0 (+https://gtstreet.au)" "GTStreetStockSync/1.0" "Mozilla/5.0 (compatible; GTStreetStockSync/1.0; +https://gtstreet.au)" "Python-urllib/3.12" "curl/8.5.0"; do
-            echo "== $ua"
-            curl -sS -o /tmp/b -m 30 -A "$ua" -H 'Accept: application/json' -w 'status=%{http_code} bytes=%{size_download}\n' "$U"
-            sleep 2
-          done
-          echo "== python urllib with honest UA"
-          python3 - <<'PY'
-          import urllib.request, json
-          for ua in ("GTStreetStockSync/1.0 (+https://gtstreet.au)", "Mozilla/5.0 (compatible; GTStreetStockSync/1.0; +https://gtstreet.au)"):
-              try:
-                  r = urllib.request.urlopen(urllib.request.Request("https://mcasuspension.com/wp-json/wc/store/v1/products?per_page=100&page=1", headers={"User-Agent": ua, "Accept": "application/json"}), timeout=60)
-                  print(ua, "->", r.status, len(json.load(r)), "products")
-              except Exception as e:
-                  print(ua, "->", type(e).__name__, e)
-          PY
+          curl -sS -D - -o /tmp/b -m 30 -A "GTStreetStockSync/1.0 (+https://gtstreet.au)" -H 'Accept: application/json' 'https://mcasuspension.com/wp-json/wc/store/v1/products?per_page=5&page=1' | grep -i -E '^HTTP|server|x-|cf-|set-cookie|content-type' | sed 's/=[^;]*/=.../'
+          echo; head -c 400 /tmp/b; echo
+          echo "== runner IP range owner"; curl -sS -m 10 https://ipinfo.io/org; echo
