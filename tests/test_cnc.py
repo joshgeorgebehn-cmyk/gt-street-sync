@@ -54,3 +54,18 @@ class Title(unittest.TestCase):
         self.assertIn("status:review", i["tags"])
         self.assertEqual([v["inventoryQuantities"][0]["quantity"] for v in i["variants"]], [20, 0])
         self.assertNotIn("sku", i["variants"][1]["inventoryItem"])
+
+
+class StockDisagree(unittest.TestCase):
+    def test_disagreeing_stock_is_skipped_not_a_crash(self):
+        page = ('<p class="stock out-of-stock">Out of stock</p>'
+                '<script>{"availability":"https://schema.org/InStock"}</script>')
+        from unittest import mock
+        with mock.patch.object(sync, "http", return_value=(200, page)), \
+             mock.patch.object(sync, "cnc_price", return_value=(500.0, "", "")), \
+             mock.patch.object(sync, "CNC_DELAY", 0):
+            r = sync.cnc_page("https://c/x/")
+        self.assertFalse(r["ok"])
+        self.assertIsNone(r["price"])
+        self.assertIn("stock readings disagree", r["why"])
+        self.assertEqual(r["note"], "")
