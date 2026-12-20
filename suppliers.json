@@ -129,14 +129,13 @@
   "match_title": false,
   "set_sku": false,
   "use_stock": false,
-  "ignore_sales": true,
   "max_change": 0.15,
   "price_offset": 1,
   "min_price": 5,
   "min_catalogue": 3000,
   "delay": 0.5,
   "enabled": true,
-  "note": "Mode Auto Concepts is an Australian retailer, not GT Street's Remus supplier. Price only, after Exhaust Factory (which wins where both list a part). Its sales are ignored (the was price is used), and any change over 15% is held for review because many Remus numbers there are full kits. Added 20 Dec 2026 at the owner's direction."
+  "note": "Mode Auto Concepts is an Australian retailer, not GT Street's Remus supplier. Price only, after Exhaust Factory (which wins where both list a part). Follows Mode's current price including its sales, less $1 (owner's choice, 20 Dec 2026), and any change over 15% is held for review because many Remus numbers there are full kits. Added 20 Dec 2026 at the owner's direction."
  },
  {
   "id": "piranha",
