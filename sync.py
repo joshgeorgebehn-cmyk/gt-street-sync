@@ -533,7 +533,7 @@ def shopify_supplier_catalogue(cfg):
                 if hold and was > px > 0:
                     px, held = was, held + 1  # sale window closing: follow the was price, not the sale price
                 rec = (px, bool(v.get("available", True)), clean_sku(v.get("sku")), p["handle"], v["id"])
-                if rec[2]: by_sku[sku_norm(rec[2])] = rec
+                if rec[2]: by_sku[sku_norm(rec[2], cfg.get("supplier_sku_prefix", ""))] = rec  # e.g. Revzone writes Bilstein part numbers as BIL24277969
                 if cfg.get("match_wheel_options"):  # also sizes the supplier lists without a part number
                     parts = [a.strip() for a in (v.get("title") or "").split(" / ")]
                     wk = wheel_key(p["title"], *parts) if len(parts) == 3 else None

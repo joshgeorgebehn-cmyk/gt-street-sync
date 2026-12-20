@@ -69,3 +69,16 @@ class StockDisagree(unittest.TestCase):
         self.assertIsNone(r["price"])
         self.assertIn("stock readings disagree", r["why"])
         self.assertEqual(r["note"], "")
+
+
+class SupplierPrefix(unittest.TestCase):
+    def test_supplier_prefix_removed_before_matching(self):
+        import json as _j
+        page = _j.dumps({"products": [{"title": "Bilstein B6 Shock", "handle": "b6", "variants": [
+            {"id": 1, "sku": "BIL24277969", "price": "250.00", "available": True},
+            {"id": 2, "sku": "35120414", "price": "90.00", "available": True}]}]})
+        from unittest import mock
+        with mock.patch.object(sync, "http", side_effect=[(200, page), (200, '{"products": []}')]), mock.patch.object(sync.time, "sleep"):
+            by_sku, _ = sync.shopify_supplier_catalogue({"id": "t", "store": "https://s", "brand": "Bilstein", "supplier_sku_prefix": "BIL"})
+        self.assertIn(sync.sku_norm("BIL-24-277969", "BIL-"), by_sku)
+        self.assertIn("35120414", by_sku)

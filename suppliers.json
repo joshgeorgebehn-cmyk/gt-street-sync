@@ -65,6 +65,7 @@
   "brand": "Bilstein",
   "query": "vendor:\"Bilstein\"",
   "sku_prefix": "BIL-",
+  "supplier_sku_prefix": "BIL",
   "match_title": false,
   "set_sku": false,
   "use_stock": false,
