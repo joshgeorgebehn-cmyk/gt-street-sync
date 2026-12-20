@@ -1,0 +1,28 @@
+name: Temporary probe (unmatched suppliers, read only)
+on:
+  push:
+    branches: [probe/alucab-mca-tmp]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - uses: actions/checkout@v6
+        with:
+          path: probe-src
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Why supplier products do not match (reads only)
+        env:
+          SHOPIFY_STORE: ${{ secrets.SHOPIFY_STORE }}
+          SHOPIFY_ADMIN_TOKEN: ${{ secrets.SHOPIFY_ADMIN_TOKEN }}
+          SHOPIFY_CLIENT_ID: ${{ secrets.SHOPIFY_CLIENT_ID }}
+          SHOPIFY_CLIENT_SECRET: ${{ secrets.SHOPIFY_CLIENT_SECRET }}
+          DRY_RUN: "1"
+        run: python3 probe-src/probe/unmatched.py
