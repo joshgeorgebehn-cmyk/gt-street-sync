@@ -37,6 +37,7 @@ in `suppliers.json`:
 
 - `query`: which GT Street products belong to this supplier (Shopify search syntax, e.g. `vendor:"BC Racing"`)
 - matching is on the exact SKU; `match_title: true` also matches on the exact product title
+- `use_stock: false` makes a source price only; `ignore_sales: true` uses the source's was price during its own sales; `max_change` holds any price move bigger than that share (0.15 is 15%) for review instead of applying it
 - `sku_prefix` is removed from our SKUs and `supplier_sku_prefix` from the supplier's before comparing (Revzone writes Bilstein part numbers as `BIL24277969`, ours are `BIL-24-277969`)
 - `set_sku: true` replaces placeholder SKUs with the supplier's real part number
 - price = supplier price minus `price_offset`; sold out at the supplier means Sold out here
